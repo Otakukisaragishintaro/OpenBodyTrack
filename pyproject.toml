@@ -18,12 +18,14 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.5"]
+steamvr = ["openvr>=2.12.1401,<3"]
 
 [project.scripts]
 openbodytrack = "openbodytrack.gui:main"
 openbodytrack-cli = "openbodytrack.app:main"
 openbodytrack-hands = "openbodytrack.hands_app:main"
 openbodytrack-camera-test = "openbodytrack.camera_diagnostics:main"
+openbodytrack-steamvr = "openbodytrack.steamvr_diagnostics:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
