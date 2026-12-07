@@ -3,7 +3,10 @@ import math
 import pytest
 
 from openbodytrack.ik import (
-    Bone, SkeletonDefinition, estimate_bone_ratio_profile, solve_fabrik,
+    Bone,
+    SkeletonDefinition,
+    estimate_bone_ratio_profile,
+    solve_fabrik,
 )
 
 
