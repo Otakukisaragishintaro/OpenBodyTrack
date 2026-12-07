@@ -17,8 +17,13 @@
 
 ## M2 — Stable body motion
 
+- [x] Add backend-independent skeleton definitions and reusable FABRIK chain solver.
+- [x] Add hand IK as an optional post-processing stage; raw MediaPipe landmarks remain available.
+- [x] Calibrate finger-bone ratios against current palm width instead of fixed image pixels.
+- [ ] Validate hand IK on Windows with camera-distance changes, finger articulation, and two-hand overlap.
 - Lock skeleton topology and segment lengths.
 - Add confidence-aware One Euro/Kalman filtering.
+- Extend the generic skeleton model to branched full-body rigs and confidence-weighted multi-camera observations.
 - Add joint range constraints, left/right identity checks, and ground-plane estimation.
 - Add stance detection and foot locking.
 - Test turning, crouching, leg crossing, and brief camera occlusion.
