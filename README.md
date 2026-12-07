@@ -97,3 +97,6 @@ The optional `openbodytrack-steamvr` command only discovers and reads physical S
 - `openbodytrack-fbt`: multi-camera 3D full-body tracking preview.
 
 See [docs/roadmap.md](docs/roadmap.md) and [docs/device-architecture.md](docs/device-architecture.md) for architecture and planned work.
+
+
+For the portable Windows build, extract the `OpenBodyTrack-Windows-x64` artifact into this repository's `dist/OpenBodyTrack` folder. Launch `OpenBodyTrack.exe` directly; source files, Git metadata, camera configuration, calibration samples, calibration output, and logs remain in the repository workspace and are not embedded into or overwritten by the launcher.
