@@ -1,23 +1,19 @@
 # Roadmap and acceptance criteria
 
-## M0 — Camera and 2D pose MVP (current branch)
+## M0 — Camera and 2D pose MVP
 
-Deliver a reproducible Windows setup, camera configuration, independent camera capture, 2D pose overlay, FPS display, and basic tests.
+- Windows/Python setup, multi-camera capture, 2D pose overlay, FPS.
+- Configurable INFO/DEBUG logging and optional rotating log file.
+- Camera enumeration with OpenCV backend selection (MSMF/DirectShow).
+- Standalone hand-tracking feasibility test for RGB or IR camera feeds.
 
-Acceptance:
-- Install in a clean Python 3.11 virtual environment.
-- Open one camera and display a detected full-body pose.
-- Open a second camera in a separate preview without blocking the first capture thread.
-- Report missing cameras clearly.
-- Run tests without a physical camera or model download.
+## M1 — Calibration and 3D reconstruction (in progress)
 
-## M1 — Calibration and 3D reconstruction
-
-- Add ChArUco intrinsics and multi-camera extrinsics calibration.
-- Save calibration metadata, image size, camera IDs, and reprojection error.
-- Triangulate corresponding 2D joints using calibrated projection matrices.
+- Per-camera chessboard intrinsic calibration with saved image size, matrix,
+  distortion coefficients, and reprojection error.
+- Next: synchronized multi-camera extrinsic calibration and triangulation.
 - Reject low-confidence and geometrically inconsistent observations.
-- Validate with a calibration target and reprojection error.
+- Validate with calibration targets and reprojection error.
 
 ## M2 — Stable body motion
 
@@ -43,4 +39,6 @@ Acceptance:
 
 ## Quality gates
 
-Never label image-normalized or model-relative coordinates as calibrated world-space meters. Every stage needs unit tests and a reproducible diagnostic.
+Never label image-normalized or model-relative coordinates as calibrated world-space meters.
+Every stage needs unit tests and a reproducible diagnostic. A camera opening successfully does
+not prove its stream is RGB or suitable for a given landmark model.
