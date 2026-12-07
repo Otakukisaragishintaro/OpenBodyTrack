@@ -73,9 +73,9 @@ class DeviceObservation:
     coordinate_space: str = "tracking_world"
 
     def __post_init__(self) -> None:
-        if not self.device_id.strip():
+        if not isinstance(self.device_id, str) or not self.device_id.strip():
             raise ValueError("device_id must not be empty")
-        if not self.coordinate_space.strip():
+        if not isinstance(self.coordinate_space, str) or not self.coordinate_space.strip():
             raise ValueError("coordinate_space must not be empty")
 
         object.__setattr__(self, "role", DeviceRole(self.role))
@@ -94,8 +94,8 @@ class DeviceObservation:
             raise ValueError("confidence must be between 0 and 1")
 
         norm = sum(float(v) * float(v) for v in self.orientation_xyzw) ** 0.5
-        if norm < 1e-8:
-            raise ValueError("orientation quaternion must not be zero")
+        if not isfinite(norm) or norm < 1e-8:
+            raise ValueError("orientation quaternion must have a finite, non-zero norm")
         object.__setattr__(
             self,
             "orientation_xyzw",
@@ -116,6 +116,14 @@ class DevicePolicy:
     allow_camera_fallback: bool = True
 
     def __post_init__(self) -> None:
+        numeric = (
+            self.max_observation_age_seconds,
+            self.max_future_skew_seconds,
+            self.minimum_physical_confidence,
+            self.minimum_camera_confidence,
+        )
+        if not all(isfinite(value) for value in numeric):
+            raise ValueError("device policy numeric values must be finite")
         if self.max_observation_age_seconds <= 0:
             raise ValueError("max_observation_age_seconds must be positive")
         if self.max_future_skew_seconds < 0:
@@ -158,6 +166,7 @@ class DeviceManager:
         observations: Iterable[DeviceObservation],
         now: float,
     ) -> ResolvedDevice:
+        role = DeviceRole(role)
         if not isfinite(now):
             raise ValueError("now must be finite")
 
