@@ -292,7 +292,7 @@ class CalibrationWizard(QWidget):
             packet = cap.read_latest()
             if packet is None:
                 if cap.error:
-                    item["_preview_label"].setText(f"{camera_id}\\n{cap.error}")
+                    item["_preview_label"].setText(f"{camera_id}\n{cap.error}")
                 continue
             frame = packet.image
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
@@ -331,6 +331,7 @@ class CalibrationWizard(QWidget):
             return
         sample_id = len(next(iter(self.samples.values())))
         stem = f"sample_{sample_id:04d}.png"
+        saved_paths = {}
         for item in self.camera_items:
             camera_id = str(item["id"])
             folder = self.sample_root / camera_id
@@ -339,6 +340,8 @@ class CalibrationWizard(QWidget):
             if not cv2.imwrite(str(path), item["_last_frame"]):
                 self.status.setText(f"保存失败：{path}")
                 return
+            saved_paths[camera_id] = path
+        for camera_id, path in saved_paths.items():
             self.samples[camera_id].append(path)
         count = sample_id + 1
         self.calculate_button.setEnabled(count >= 10)
