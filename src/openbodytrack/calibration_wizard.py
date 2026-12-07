@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import perf_counter
 
@@ -190,6 +191,7 @@ class CalibrationWizard(QWidget):
             self.config_path = app_root / "config" / "cameras.example.yaml"
         self.output_path = app_root / "assets" / "calibration" / "multiview.yaml"
         self.captures: dict[str, CameraCapture] = {}
+        self.preview_executor: ThreadPoolExecutor | None = None
         self.camera_items: list[dict] = []
         self.samples: dict[str, list[Path]] = {}
         self.sample_root = app_root / "assets" / "calibration" / "gui_samples"
@@ -269,6 +271,10 @@ class CalibrationWizard(QWidget):
             if len(self.camera_items) < 2:
                 raise ValueError("配置文件至少需要两台摄像头")
             self.samples = {str(item["id"]): [] for item in self.camera_items}
+            self.preview_executor = ThreadPoolExecutor(
+                max_workers=min(len(self.camera_items), 4),
+                thread_name_prefix="calibration-preview",
+            )
             self.calculate_button.setEnabled(False)
             for item in self.camera_items:
                 camera_id = str(item["id"])
@@ -285,43 +291,101 @@ class CalibrationWizard(QWidget):
                 label.setStyleSheet("background:#171a20;color:#eee;border:1px solid #444;")
                 self.preview_row.addWidget(label)
                 item["_preview_label"] = label
-            self.timer.start(80)
+            self.timer.start(33)
             self.capture_button.setEnabled(True)
             self.status.setText("步骤 2：移动标定板，确保每台摄像头都能清楚看到完整棋盘格。")
         except Exception as exc:  # noqa: BLE001 - surface camera/config failures in the GUI
             self.close_cameras()
             QMessageBox.critical(self, "无法打开摄像头", str(exc))
 
+    @staticmethod
+    def _detect_preview_board(frame):
+        """Detect the board on a downscaled copy, away from the GUI thread."""
+        height, width = frame.shape[:2]
+        scale = min(1.0, 640.0 / width)
+        if scale < 1.0:
+            small = cv2.resize(
+                frame, (max(1, int(width * scale)), max(1, int(height * scale))),
+                interpolation=cv2.INTER_AREA,
+            )
+        else:
+            small = frame
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        found, corners = cv2.findChessboardCorners(
+            gray, BOARD, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
+        )
+        if found:
+            corners = cv2.cornerSubPix(
+                gray, corners, (11, 11), (-1, -1),
+                (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 25, 0.01),
+            )
+            if scale < 1.0:
+                corners = corners / scale
+        return bool(found), corners
+
     def _update_previews(self):
+        now = perf_counter()
         for item in self.camera_items:
             camera_id = str(item["id"])
             cap = self.captures.get(camera_id)
             if cap is None:
                 continue
+
+            future = item.get("_detect_future")
+            if future is not None and future.done():
+                item.pop("_detect_future", None)
+                try:
+                    found, corners = future.result()
+                    item["_board_found"] = found
+                    item["_detected_corners"] = corners
+                    item["_detection_timestamp"] = item.pop("_pending_timestamp")
+                    item["_last_frame"] = item.pop("_pending_frame")
+                    item["_last_timestamp"] = item["_detection_timestamp"]
+                except Exception:
+                    logger.exception("preview chessboard detection failed camera=%s", camera_id)
+                    item["_board_found"] = False
+
             packet = cap.read_latest()
             if packet is None:
                 if cap.error:
-                    item["_preview_label"].setText(f"{camera_id}\n{cap.error}")
+                    item["_preview_label"].setText(f"{camera_id}\\n{cap.error}")
                 continue
+
             frame = packet.image
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            found, corners = cv2.findChessboardCorners(
-                gray, BOARD, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
-            )
             display = frame.copy()
-            if found:
-                cv2.drawChessboardCorners(display, BOARD, corners, True)
+            detected_at = item.get("_detection_timestamp", 0.0)
+            corners = item.get("_detected_corners")
+            if corners is not None and now - detected_at < 0.2:
+                cv2.drawChessboardCorners(display, BOARD, corners, item.get("_board_found", False))
+            state = "已识别棋盘格" if item.get("_board_found") else "未识别棋盘格"
+            cv2.putText(
+                display, state, (12, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.65,
+                (40, 220, 80) if item.get("_board_found") else (40, 180, 230),
+                2, cv2.LINE_AA,
+            )
             rgb = cv2.cvtColor(display, cv2.COLOR_BGR2RGB)
             h, w = rgb.shape[:2]
             qimage = QImage(rgb.data, w, h, rgb.strides[0], QImage.Format.Format_RGB888).copy()
             pixmap = QPixmap.fromImage(qimage).scaled(
                 item["_preview_label"].size(), Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
+                Qt.TransformationMode.FastTransformation,
             )
             item["_preview_label"].setPixmap(pixmap)
-            item["_board_found"] = bool(found)
-            item["_last_frame"] = frame
-            item["_last_timestamp"] = packet.timestamp
+
+            # One in-flight detection per camera: never queue stale frames.
+            last_submit = item.get("_last_detection_submit", 0.0)
+            if (
+                self.preview_executor is not None
+                and item.get("_detect_future") is None
+                and now - last_submit >= 0.15
+            ):
+                detection_frame = frame.copy()
+                item["_pending_frame"] = detection_frame
+                item["_pending_timestamp"] = packet.timestamp
+                item["_last_detection_submit"] = now
+                item["_detect_future"] = self.preview_executor.submit(
+                    self._detect_preview_board, detection_frame
+                )
 
     def capture_sample(self):
         if not self.camera_items:
@@ -332,7 +396,7 @@ class CalibrationWizard(QWidget):
             self.status.setText("暂不能采集：以下画面未识别完整棋盘格：" + "、".join(missing))
             return
         timestamps = [float(i["_last_timestamp"]) for i in self.camera_items]
-        if perf_counter() - min(timestamps) > 0.15:
+        if perf_counter() - min(timestamps) > 0.5:
             self.status.setText("摄像头画面已过期，请等待新画面后重试。")
             return
         if max(timestamps) - min(timestamps) > 0.04:
@@ -457,6 +521,9 @@ class CalibrationWizard(QWidget):
 
     def close_cameras(self):
         self.timer.stop()
+        if self.preview_executor is not None:
+            self.preview_executor.shutdown(wait=False, cancel_futures=True)
+            self.preview_executor = None
         for cap in self.captures.values():
             cap.stop()
         self.captures.clear()
