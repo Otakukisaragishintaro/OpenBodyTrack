@@ -29,15 +29,18 @@
 
 ## M3 — Hardware-independent VR device support
 
-- [x] Define logical HMD, controller, and body-tracker roles independent of vendor hardware.
+- [x] Define logical HMD, controller, body-tracker, generic-tracker, and tracking-reference roles.
 - [x] Add fresh-observation checks and physical-device-first role arbitration.
 - [x] Permit camera estimates to fill missing physical roles as virtual-device pose sources.
-- [ ] Add SteamVR/OpenVR physical-device discovery and pose provider.
+- [x] Implement an optional OpenVR-backed SteamVR physical-device discovery and pose provider.
+- [x] Add a CLI diagnostic for connected devices, controller roles, pose validity, and tracking state.
+- [ ] Validate on Windows with a running SteamVR runtime and the user's actual HMD/controllers/trackers.
+- [ ] Read and map SteamVR generic-tracker anatomical role assignments.
+- [ ] Add SteamVR GUI device discovery and manual role assignment.
 - [ ] Add OpenXR physical-device discovery and pose provider.
 - [ ] Add camera/physical-device coordinate alignment and clock synchronization.
 - [ ] Add virtual-device lifecycle management with duplicate-role protection.
 - [ ] Add controller input synthesis for trigger, grip, buttons, and locomotion.
-- [ ] Add GUI device discovery, manual role assignment, and calibration.
 
 ## M4 — VRChat integration and performance
 
