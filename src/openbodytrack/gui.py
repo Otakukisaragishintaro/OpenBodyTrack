@@ -133,14 +133,16 @@ class MainWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._update_frame)
         self.statusBar().showMessage("就绪")
-        self._start_terminal()
+        if not getattr(sys, "frozen", False):
+            self._start_terminal()
 
     def _build_ui(self) -> None:
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_main_page(), "主界面")
         self.calibration_wizard = CalibrationWizard(self)
         self.tabs.addTab(self.calibration_wizard, "摄像头标定")
-        self.tabs.addTab(self._build_terminal_page(), "命令行终端")
+        if not getattr(sys, "frozen", False):
+            self.tabs.addTab(self._build_terminal_page(), "开发者终端")
         self.tabs.addTab(self._build_log_page(), "运行日志")
         self.setCentralWidget(self.tabs)
 
