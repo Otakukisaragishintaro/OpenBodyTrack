@@ -385,8 +385,8 @@ class CalibrationWizard(QWidget):
             if high_error else message + "。标定文件已保存。"
         )
         self.start_tracking_button.setEnabled(True)
-        self.result.setText("标定质量报告（1.5 px 为提示阈值，并非绝对标准）：\\n" +
-                            "\\n".join(lines) + f"\\n文件：{self.output_path}")
+        self.result.setText("标定质量报告（1.5 px 为提示阈值，并非绝对标准）：\n" +
+                            "\n".join(lines) + f"\n文件：{self.output_path}")
         if high_error:
             QMessageBox.warning(
                 self, "标定完成，但建议检查质量",
