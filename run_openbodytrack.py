@@ -1,5 +1,4 @@
 """Windows GUI entry point used by PyInstaller."""
-import os
 import sys
 from pathlib import Path
 
