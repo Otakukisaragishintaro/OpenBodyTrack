@@ -1,10 +1,10 @@
 name: Windows Desktop EXE
 
 on:
+  # The portable runtime is large; do not rebuild it for every source commit.
+  # Build only on an explicit request or a version tag.
   push:
-    branches: ["main", "develop/**", "feature/**"]
-  pull_request:
-    branches: ["main", "develop/**"]
+    tags: ["v*"]
   workflow_dispatch:
 
 jobs:
