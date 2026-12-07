@@ -19,8 +19,8 @@ from PySide6.QtWidgets import (
 )
 
 from openbodytrack.capture import BACKENDS, CameraCapture
-from openbodytrack.hands import MediaPipeHandsDetector
 from openbodytrack.hand_ik import HandIKSolver
+from openbodytrack.hands import MediaPipeHandsDetector
 from openbodytrack.logging_utils import configure_logging
 
 logger = logging.getLogger("openbodytrack.gui")
