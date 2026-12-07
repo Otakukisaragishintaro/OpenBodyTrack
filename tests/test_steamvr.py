@@ -101,6 +101,7 @@ class FakeOpenVR:
     TrackedControllerRole_RightHand = 2
 
     TrackingResult_Running_OK = 200
+    TrackingResult_Running_OutOfRange = 201
     TrackingResult_Fallback_RotationOnly = 300
 
     Prop_ControllerRoleHint_Int32 = 3007
@@ -177,6 +178,19 @@ def test_rotation_only_tracking_is_exposed_but_not_misreported_as_full_pose():
     assert hmd.position is None
     assert hmd.orientation_xyzw == pytest.approx((0.0, 0.0, 0.0, 1.0))
     assert hmd.to_observation() is None
+
+
+def test_out_of_range_pose_is_available_as_degraded_six_dof_observation():
+    binding = FakeOpenVR()
+    binding.system.poses[0] = _pose(valid=True, result=201)
+    provider = SteamVRProvider(openvr_module=binding)
+
+    hmd = provider.poll(now=21.0)[0]
+
+    assert hmd.tracking_status is TrackingStatus.DEGRADED
+    assert hmd.position_valid
+    assert hmd.orientation_valid
+    assert hmd.to_observation() is not None
 
 
 def test_disconnected_known_device_remains_visible_in_snapshot():
