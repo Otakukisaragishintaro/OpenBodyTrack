@@ -1,0 +1,375 @@
+"""GUI calibration wizard for multi-camera chessboard rigs."""
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from threading import Event
+
+import cv2
+import numpy as np
+import yaml
+from PySide6.QtCore import QObject, QThread, Qt, QTimer, Signal
+from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtWidgets import (
+    QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout,
+    QWidget,
+)
+
+logger = logging.getLogger("openbodytrack.calibration")
+
+BOARD = (9, 6)
+SQUARE_SIZE_M = 0.025
+
+
+class _CalibrationWorker(QObject):
+    finished = Signal(str, object)
+    failed = Signal(str)
+
+    def __init__(self, config_path: Path, samples: dict[str, list[Path]], output: Path):
+        super().__init__()
+        self.config_path = config_path
+        self.samples = samples
+        self.output = output
+
+    def run(self) -> None:
+        try:
+            result = self._calibrate()
+            self.finished.emit("标定完成", result)
+        except Exception as exc:
+            logger.exception("GUI calibration failed")
+            self.failed.emit(str(exc))
+
+    def _calibrate(self) -> dict:
+        ids = list(self.samples)
+        if len(ids) < 2:
+            raise RuntimeError("至少需要两台摄像头")
+        object_template = np.zeros((BOARD[0] * BOARD[1], 3), np.float32)
+        object_template[:, :2] = np.mgrid[0:BOARD[0], 0:BOARD[1]].T.reshape(-1, 2)
+        object_template *= SQUARE_SIZE_M
+
+        intrinsics = {}
+        image_sizes = {}
+        image_points_by_camera = {}
+        accepted_by_camera = {}
+        for camera_id in ids:
+            objects, image_points = [], []
+            image_size = None
+            for path in self.samples[camera_id]:
+                image = cv2.imread(str(path))
+                if image is None:
+                    continue
+                gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+                image_size = (gray.shape[1], gray.shape[0])
+                found, corners = cv2.findChessboardCorners(
+                    gray, BOARD, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
+                )
+                if not found:
+                    continue
+                refined = cv2.cornerSubPix(
+                    gray, corners, (11, 11), (-1, -1),
+                    (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 40, 0.001),
+                )
+                objects.append(object_template.copy())
+                image_points.append(refined)
+            if len(objects) < 10 or image_size is None:
+                raise RuntimeError(
+                    f"{camera_id} 只有 {len(objects)} 组有效棋盘格图像，至少需要 10 组"
+                )
+            rms, matrix, distortion, _, _ = cv2.calibrateCamera(
+                objects, image_points, image_size, None, None
+            )
+            intrinsics[camera_id] = (matrix, distortion)
+            image_sizes[camera_id] = image_size
+            image_points_by_camera[camera_id] = (objects, image_points)
+            accepted_by_camera[camera_id] = {"intrinsic_images": len(objects), "intrinsic_rms_px": float(rms)}
+
+        anchor = ids[0]
+        anchor_matrix, anchor_distortion = intrinsics[anchor]
+        anchor_objects, anchor_points = image_points_by_camera[anchor]
+        cameras = [{
+            "id": anchor, "image_width": image_sizes[anchor][0],
+            "image_height": image_sizes[anchor][1],
+            "camera_matrix": anchor_matrix.tolist(),
+            "distortion_coefficients": anchor_distortion.reshape(-1).tolist(),
+            "rotation_world_to_camera": np.eye(3).tolist(),
+            "translation_world_to_camera": [0.0, 0.0, 0.0],
+            "stereo_rms_reprojection_error_px": 0.0,
+        }]
+        summary = {anchor: {**accepted_by_camera[anchor], "stereo_pairs": 0, "stereo_rms_px": 0.0}}
+
+        for camera_id in ids[1:]:
+            if image_sizes[camera_id] != image_sizes[anchor]:
+                raise RuntimeError("所有摄像头必须使用相同分辨率")
+            names = sorted(set(p.name for p in self.samples[anchor]) &
+                           set(p.name for p in self.samples[camera_id]))
+            object_pairs, points_a, points_b = [], [], []
+            for name in names:
+                path_a = next(p for p in self.samples[anchor] if p.name == name)
+                path_b = next(p for p in self.samples[camera_id] if p.name == name)
+                found_a, corners_a = self._corners(path_a)
+                found_b, corners_b = self._corners(path_b)
+                if found_a and found_b:
+                    object_pairs.append(object_template.copy())
+                    points_a.append(corners_a)
+                    points_b.append(corners_b)
+            if len(object_pairs) < 10:
+                raise RuntimeError(f"{camera_id} 与 {anchor} 只有 {len(object_pairs)} 组同步有效样本，至少需要 10 组")
+            matrix, distortion = intrinsics[camera_id]
+            rms, _, _, _, _, rotation, translation, _, _ = cv2.stereoCalibrate(
+                object_pairs, points_a, points_b,
+                anchor_matrix.copy(), anchor_distortion.copy(),
+                matrix.copy(), distortion.copy(), image_sizes[anchor],
+                criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 100, 1e-6),
+                flags=cv2.CALIB_FIX_INTRINSIC,
+            )
+            cameras.append({
+                "id": camera_id, "image_width": image_sizes[camera_id][0],
+                "image_height": image_sizes[camera_id][1],
+                "camera_matrix": matrix.tolist(),
+                "distortion_coefficients": distortion.reshape(-1).tolist(),
+                "rotation_world_to_camera": rotation.tolist(),
+                "translation_world_to_camera": translation.reshape(-1).tolist(),
+                "stereo_rms_reprojection_error_px": float(rms),
+            })
+            summary[camera_id] = {
+                **accepted_by_camera[camera_id], "stereo_pairs": len(object_pairs),
+                "stereo_rms_px": float(rms),
+            }
+
+        payload = {
+            "schema_version": 1, "coordinate_space": f"{anchor}_camera_world",
+            "world_unit": "meter", "anchor_camera": anchor,
+            "board_inner_corners": list(BOARD), "square_size_m": SQUARE_SIZE_M,
+            "cameras": cameras, "calibration_summary": summary,
+        }
+        self.output.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.output.with_suffix(".yaml.tmp")
+        temporary.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+        temporary.replace(self.output)
+        return payload
+
+    @staticmethod
+    def _corners(path: Path):
+        image = cv2.imread(str(path))
+        if image is None:
+            return False, None
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        found, corners = cv2.findChessboardCorners(
+            gray, BOARD, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
+        )
+        if found:
+            corners = cv2.cornerSubPix(
+                gray, corners, (11, 11), (-1, -1),
+                (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 40, 0.001),
+            )
+        return found, corners
+
+
+class CalibrationWizard(QWidget):
+    """Embedded, guided camera calibration workflow."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.config_path = Path("config/cameras.yaml")
+        self.output_path = Path("assets/calibration/multiview.yaml")
+        self.captures: dict[str, cv2.VideoCapture] = {}
+        self.camera_items: list[dict] = []
+        self.samples: dict[str, list[Path]] = {}
+        self.sample_root = Path("assets/calibration/gui_samples")
+        self.worker_thread: QThread | None = None
+        self.worker: _CalibrationWorker | None = None
+        self._build_ui()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._update_previews)
+
+    def _build_ui(self):
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(
+            "多摄像头标定向导 · 使用 9×6 内角点棋盘格，每格 25 mm。"
+            "固定摄像头后再标定；标定板需要同时出现在所有摄像头画面中。"
+        ))
+        config_row = QHBoxLayout()
+        self.config_label = QLabel(f"摄像头配置：{self.config_path}")
+        self.config_button = QPushButton("选择配置文件")
+        self.config_button.clicked.connect(self._choose_config)
+        config_row.addWidget(self.config_label, 1)
+        config_row.addWidget(self.config_button)
+        layout.addLayout(config_row)
+
+        self.preview_row = QHBoxLayout()
+        layout.addLayout(self.preview_row, 1)
+        self.status = QLabel("步骤 1：加载摄像头配置并打开预览。")
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+
+        controls = QHBoxLayout()
+        self.open_button = QPushButton("打开摄像头预览")
+        self.open_button.clicked.connect(self.open_cameras)
+        self.capture_button = QPushButton("采集同步样本")
+        self.capture_button.setEnabled(False)
+        self.capture_button.clicked.connect(self.capture_sample)
+        self.calculate_button = QPushButton("计算并保存标定")
+        self.calculate_button.setEnabled(False)
+        self.calculate_button.clicked.connect(self.calculate)
+        self.stop_button = QPushButton("停止预览")
+        self.stop_button.clicked.connect(self.close_cameras)
+        controls.addWidget(self.open_button)
+        controls.addWidget(self.capture_button)
+        controls.addWidget(self.calculate_button)
+        controls.addWidget(self.stop_button)
+        layout.addLayout(controls)
+
+        self.result = QLabel("建议采集 15–20 组不同位置、距离和倾斜角度的样本；至少 10 组有效同步样本。")
+        self.result.setWordWrap(True)
+        layout.addWidget(self.result)
+
+    def _choose_config(self):
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "选择摄像头配置", str(self.config_path.parent), "YAML (*.yaml *.yml)"
+        )
+        if filename:
+            self.config_path = Path(filename)
+            self.config_label.setText(f"摄像头配置：{self.config_path}")
+
+    def open_cameras(self):
+        self.close_cameras()
+        try:
+            config = yaml.safe_load(self.config_path.read_text(encoding="utf-8")) or {}
+            self.camera_items = config.get("cameras", [])
+            if len(self.camera_items) < 2:
+                raise ValueError("配置文件至少需要两台摄像头")
+            self.samples = {str(item["id"]): [] for item in self.camera_items}
+            for item in self.camera_items:
+                camera_id = str(item["id"])
+                backend = {"any": cv2.CAP_ANY, "msmf": cv2.CAP_MSMF,
+                           "dshow": cv2.CAP_DSHOW}.get(str(item.get("backend", "any")).lower())
+                if backend is None:
+                    raise ValueError(f"{camera_id} 使用了不支持的采集后端")
+                cap = cv2.VideoCapture(item["source"], backend)
+                if not cap.isOpened():
+                    cap.release()
+                    raise RuntimeError(f"无法打开摄像头：{camera_id}")
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, int(item.get("width", 1280)))
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, int(item.get("height", 720)))
+                self.captures[camera_id] = cap
+                label = QLabel(f"{camera_id}\n等待画面…")
+                label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                label.setMinimumSize(320, 220)
+                label.setStyleSheet("background:#171a20;color:#eee;border:1px solid #444;")
+                self.preview_row.addWidget(label)
+                item["_preview_label"] = label
+            self.timer.start(33)
+            self.capture_button.setEnabled(True)
+            self.status.setText("步骤 2：移动标定板，确保每台摄像头都能清楚看到完整棋盘格。")
+        except Exception as exc:
+            self.close_cameras()
+            QMessageBox.critical(self, "无法打开摄像头", str(exc))
+
+    def _update_previews(self):
+        for item in self.camera_items:
+            camera_id = str(item["id"])
+            cap = self.captures.get(camera_id)
+            if cap is None:
+                continue
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                item["_preview_label"].setText(f"{camera_id}\n读取画面失败")
+                continue
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            found, corners = cv2.findChessboardCorners(
+                gray, BOARD, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
+            )
+            display = frame.copy()
+            if found:
+                cv2.drawChessboardCorners(display, BOARD, corners, True)
+            rgb = cv2.cvtColor(display, cv2.COLOR_BGR2RGB)
+            h, w = rgb.shape[:2]
+            qimage = QImage(rgb.data, w, h, rgb.strides[0], QImage.Format.Format_RGB888).copy()
+            pixmap = QPixmap.fromImage(qimage).scaled(
+                item["_preview_label"].size(), Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            item["_preview_label"].setPixmap(pixmap)
+            item["_board_found"] = bool(found)
+            item["_last_frame"] = frame
+
+    def capture_sample(self):
+        if not self.camera_items:
+            return
+        missing = [str(i["id"]) for i in self.camera_items if not i.get("_board_found")]
+        if missing:
+            self.status.setText("暂不能采集：以下画面未识别完整棋盘格：" + "、".join(missing))
+            return
+        sample_id = len(next(iter(self.samples.values())))
+        stem = f"sample_{sample_id:04d}.png"
+        for item in self.camera_items:
+            camera_id = str(item["id"])
+            folder = self.sample_root / camera_id
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / stem
+            if not cv2.imwrite(str(path), item["_last_frame"]):
+                self.status.setText(f"保存失败：{path}")
+                return
+            self.samples[camera_id].append(path)
+        count = sample_id + 1
+        self.calculate_button.setEnabled(count >= 10)
+        self.status.setText(
+            f"已采集 {count} 组同步样本。请继续改变标定板在画面中的位置、距离和倾斜角度。"
+        )
+
+    def calculate(self):
+        if self.worker_thread is not None:
+            return
+        self.close_cameras()
+        self.calculate_button.setEnabled(False)
+        self.capture_button.setEnabled(False)
+        self.status.setText("正在计算内参和摄像头之间的空间关系，请稍候…")
+        self.worker_thread = QThread(self)
+        self.worker = _CalibrationWorker(self.config_path, self.samples, self.output_path)
+        self.worker.moveToThread(self.worker_thread)
+        self.worker_thread.started.connect(self.worker.run)
+        self.worker.finished.connect(self._calibration_finished)
+        self.worker.failed.connect(self._calibration_failed)
+        self.worker.finished.connect(self.worker_thread.quit)
+        self.worker.failed.connect(self.worker_thread.quit)
+        self.worker_thread.finished.connect(self._cleanup_worker)
+        self.worker_thread.start()
+
+    def _calibration_finished(self, message: str, payload: dict):
+        summary = payload["calibration_summary"]
+        lines = [f"{key}: 内参 RMS {value['intrinsic_rms_px']:.3f}px；"
+                 f"外参 RMS {value['stereo_rms_px']:.3f}px"
+                 for key, value in summary.items()]
+        self.status.setText(message + "。标定文件已保存。")
+        self.result.setText("标定质量报告：\n" + "\n".join(lines) +
+                            f"\n文件：{self.output_path}")
+        QMessageBox.information(self, "标定完成", "多摄像头标定已保存。建议进入三维预览验证。")
+
+    def _calibration_failed(self, message: str):
+        self.status.setText("标定失败：" + message)
+        self.calculate_button.setEnabled(True)
+        QMessageBox.critical(self, "标定失败", message)
+
+    def _cleanup_worker(self):
+        self.worker = None
+        self.worker_thread = None
+
+    def close_cameras(self):
+        self.timer.stop()
+        for cap in self.captures.values():
+            cap.release()
+        self.captures.clear()
+        for item in self.camera_items:
+            label = item.get("_preview_label")
+            if label is not None:
+                label.clear()
+                label.setText(str(item["id"]) + "\n已停止")
+        self.camera_items = []
+        self.capture_button.setEnabled(False)
+
+    def closeEvent(self, event):
+        self.close_cameras()
+        if self.worker_thread is not None:
+            self.worker_thread.quit()
+            self.worker_thread.wait(3000)
+        super().closeEvent(event)
