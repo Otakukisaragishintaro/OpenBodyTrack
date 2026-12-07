@@ -1,6 +1,6 @@
 """Command-line diagnostic for SteamVR physical-device discovery."""
 
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 import argparse
 import time
