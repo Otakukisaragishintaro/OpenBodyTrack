@@ -13,13 +13,15 @@ dependencies = [
   "opencv-contrib-python>=4.9,<5",
   "mediapipe>=0.10.14,<0.10.22",
   "PyYAML>=6.0",
+  "PySide6>=6.7,<7",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.5"]
 
 [project.scripts]
-openbodytrack = "openbodytrack.app:main"
+openbodytrack = "openbodytrack.gui:main"
+openbodytrack-cli = "openbodytrack.app:main"
 openbodytrack-hands = "openbodytrack.hands_app:main"
 openbodytrack-camera-test = "openbodytrack.camera_diagnostics:main"
 
