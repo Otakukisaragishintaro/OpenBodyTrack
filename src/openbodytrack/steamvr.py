@@ -417,6 +417,7 @@ class SteamVRProvider:
 
         invalid_class = self._constant("TrackedDeviceClass_Invalid", 0)
         running_ok = self._constant("TrackingResult_Running_OK", 200)
+        running_out_of_range = self._constant("TrackingResult_Running_OutOfRange", 201)
         rotation_only = self._constant("TrackingResult_Fallback_RotationOnly", 300)
         maximum = self._constant("k_unMaxTrackedDeviceCount", len(poses))
         snapshots: list[SteamVRDeviceSnapshot] = []
@@ -481,15 +482,10 @@ class SteamVRProvider:
             pose = poses[index]
             pose_valid = bool(pose.bPoseIsValid)
             tracking_result = _as_int(pose.eTrackingResult)
-            position_valid = pose_valid and tracking_result == running_ok
-            orientation_valid = pose_valid and tracking_result in (running_ok, rotation_only)
-
-            if position_valid and orientation_valid:
-                status = TrackingStatus.TRACKING
-            elif orientation_valid:
-                status = TrackingStatus.DEGRADED
-            else:
-                status = TrackingStatus.LOST
+            position_valid = pose_valid and tracking_result in (running_ok, running_out_of_range)
+            orientation_valid = pose_valid and tracking_result in (
+                running_ok, running_out_of_range, rotation_only
+            )
 
             position: Vec3 | None = None
             orientation: Quaternion | None = None
