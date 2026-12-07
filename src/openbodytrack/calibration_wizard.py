@@ -10,6 +10,7 @@ import numpy as np
 import yaml
 from PySide6.QtCore import QObject, QProcess, QThread, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QPixmap
+from openbodytrack.capture import CameraCapture
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout,
     QWidget,
@@ -179,7 +180,7 @@ class CalibrationWizard(QWidget):
         if not self.config_path.is_file() and (app_root / "config" / "cameras.example.yaml").is_file():
             self.config_path = app_root / "config" / "cameras.example.yaml"
         self.output_path = app_root / "assets" / "calibration" / "multiview.yaml"
-        self.captures: dict[str, cv2.VideoCapture] = {}
+        self.captures: dict[str, CameraCapture] = {}
         self.camera_items: list[dict] = []
         self.samples: dict[str, list[Path]] = {}
         self.sample_root = app_root / "assets" / "calibration" / "gui_samples"
@@ -261,16 +262,12 @@ class CalibrationWizard(QWidget):
             self.samples = {str(item["id"]): [] for item in self.camera_items}
             for item in self.camera_items:
                 camera_id = str(item["id"])
-                backend = {"any": cv2.CAP_ANY, "msmf": cv2.CAP_MSMF,
-                           "dshow": cv2.CAP_DSHOW}.get(str(item.get("backend", "any")).lower())
-                if backend is None:
-                    raise ValueError(f"{camera_id} 使用了不支持的采集后端")
-                cap = cv2.VideoCapture(item["source"], backend)
-                if not cap.isOpened():
-                    cap.release()
-                    raise RuntimeError(f"无法打开摄像头：{camera_id}")
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, int(item.get("width", 1280)))
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, int(item.get("height", 720)))
+                cap = CameraCapture(
+                    camera_id, item["source"], int(item.get("width", 1280)),
+                    int(item.get("height", 720)), int(item.get("fps", 30)),
+                    str(item.get("backend", "any")),
+                )
+                cap.start()
                 self.captures[camera_id] = cap
                 label = QLabel(f"{camera_id}\n等待画面…")
                 label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -278,7 +275,7 @@ class CalibrationWizard(QWidget):
                 label.setStyleSheet("background:#171a20;color:#eee;border:1px solid #444;")
                 self.preview_row.addWidget(label)
                 item["_preview_label"] = label
-            self.timer.start(33)
+            self.timer.start(80)
             self.capture_button.setEnabled(True)
             self.status.setText("步骤 2：移动标定板，确保每台摄像头都能清楚看到完整棋盘格。")
         except Exception as exc:
@@ -315,14 +312,19 @@ class CalibrationWizard(QWidget):
             )
             item["_preview_label"].setPixmap(pixmap)
             item["_board_found"] = bool(found)
-            item["_last_frame"] = frame
+            item["_last_frame"] = frame\n            item["_last_timestamp"] = packet.timestamp
 
     def capture_sample(self):
         if not self.camera_items:
             return
-        missing = [str(i["id"]) for i in self.camera_items if not i.get("_board_found")]
+        missing = [str(i["id"]) for i in self.camera_items
+                   if not i.get("_board_found") or "_last_timestamp" not in i]
         if missing:
             self.status.setText("暂不能采集：以下画面未识别完整棋盘格：" + "、".join(missing))
+            return
+        timestamps = [float(i["_last_timestamp"]) for i in self.camera_items]
+        if max(timestamps) - min(timestamps) > 0.04:
+            self.status.setText("摄像头画面时间差超过 40 ms，请保持标定板静止后重试。")
             return
         sample_id = len(next(iter(self.samples.values())))
         stem = f"sample_{sample_id:04d}.png"
@@ -422,7 +424,7 @@ class CalibrationWizard(QWidget):
     def close_cameras(self):
         self.timer.stop()
         for cap in self.captures.values():
-            cap.release()
+            cap.stop()
         self.captures.clear()
         for item in self.camera_items:
             label = item.get("_preview_label")
