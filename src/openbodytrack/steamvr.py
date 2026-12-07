@@ -512,7 +512,11 @@ class SteamVRProvider:
                         orientation_valid = False
 
             if position_valid and orientation_valid:
-                status = TrackingStatus.TRACKING
+                status = (
+                    TrackingStatus.TRACKING
+                    if tracking_result == running_ok
+                    else TrackingStatus.DEGRADED
+                )
             elif orientation_valid:
                 status = TrackingStatus.DEGRADED
             else:
