@@ -6,10 +6,10 @@ adapters live in separate modules so hand, body, and custom rigs can share it.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from math import sqrt
 from statistics import median
-from typing import Iterable, Sequence
 
 Vec3 = tuple[float, float, float]
 
