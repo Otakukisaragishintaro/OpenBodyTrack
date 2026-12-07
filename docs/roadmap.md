@@ -1,60 +1,66 @@
 # Roadmap and acceptance criteria
 
-## M0 — Camera and 2D pose MVP
+## Priority 1 — Markerless full-body tracking (current focus)
 
-- Windows/Python setup, multi-camera capture, 2D pose overlay, FPS.
-- Configurable INFO/DEBUG logging and optional rotating log file.
-- Camera enumeration with OpenCV backend selection (MSMF/DirectShow).
-- Standalone hand-tracking feasibility test for RGB or IR camera feeds.
+### FBT-1: Calibrated multi-camera 3D reconstruction
 
-## M1 — Calibration and 3D reconstruction (in progress)
+- [x] Reuse per-camera chessboard intrinsic calibration.
+- [x] Capture synchronized calibration-board samples across all configured cameras.
+- [x] Calibrate each camera's extrinsics relative to an anchor camera.
+- [x] Define calibrated camera models with explicit world coordinate space and units.
+- [x] Add confidence-weighted multi-view DLT triangulation.
+- [x] Reject unsynchronized observations and high-reprojection-error outliers.
+- [x] Add a multi-camera MediaPipe Pose runtime and live 3D skeleton preview.
+- [ ] Validate calibration and reconstructed joint stability on Windows with the user's cameras.
+- [ ] Integrate calibration capture and FBT preview into the main Chinese GUI.
 
-- Per-camera chessboard intrinsic calibration with saved image size, matrix,
-  distortion coefficients, and reprojection error.
-- Next: synchronized multi-camera extrinsic calibration and triangulation.
-- Reject low-confidence and geometrically inconsistent observations.
-- Validate with calibration targets and reprojection error.
+### FBT-2: Stable full-body reconstruction
 
-## M2 — Stable body motion
+- [ ] Add robust same-person association across camera views (initially one primary person).
+- [ ] Add per-joint confidence, explicit missing-joint state, and confidence-weighted temporal filtering.
+- [ ] Add short-occlusion prediction without inventing high-confidence observations.
+- [ ] Add body-segment constraints as soft priors, not hard fixed-length IK that overrides reliable vision.
+- [ ] Add floor-plane estimation, foot contact, stance detection, and foot locking.
+- [ ] Add timestamped latency/FPS/drop-frame telemetry and bounded latest-frame scheduling.
+- [ ] Validate three-or-more camera reconstruction and partial camera failure behavior.
 
-- [x] Add backend-independent skeleton definitions and reusable FABRIK primitive.
-- [x] Add optional experimental hand pose constraints; retain raw visual landmarks.
-- [ ] Validate soft constraints on Windows with camera-distance changes, finger articulation, and two-hand overlap.
-- [ ] Add per-joint confidence, missing-joint states, and confidence-weighted pose reconstruction.
-- [ ] Add articulated hand kinematics and forward-kinematic generation of unobserved joints.
-- [ ] Add hand identity tracking and short-occlusion prediction independently of the IK toggle.
-- [ ] Add confidence-aware One Euro/Kalman filtering.
-- [ ] Extend the generic skeleton model to branched full-body rigs and multi-camera observation fusion.
-- [ ] Add ground-plane estimation, stance detection, and foot locking.
+### FBT-3: VR output
 
-## M3 — Hardware-independent VR device support
-
-- [x] Define logical HMD, controller, body-tracker, generic-tracker, and tracking-reference roles.
-- [x] Add fresh-observation checks and physical-device-first role arbitration.
-- [x] Permit camera estimates to fill missing physical roles as virtual-device pose sources.
-- [x] Implement an optional OpenVR-backed SteamVR physical-device discovery and pose provider.
-- [x] Add a CLI diagnostic for connected devices, controller roles, pose validity, and tracking state.
-- [ ] Validate on Windows with a running SteamVR runtime and the user's actual HMD/controllers/trackers.
-- [ ] Read and map SteamVR generic-tracker anatomical role assignments.
-- [ ] Add SteamVR GUI device discovery and manual role assignment.
-- [ ] Add OpenXR physical-device discovery and pose provider.
+- [ ] Add VRChat OSC tracker output with configurable tracker roles and coordinate mapping.
+- [ ] Validate webcam-only VRChat operation without requiring a physical HMD.
+- [ ] Add a separately testable native SteamVR virtual-tracker output adapter.
+- [ ] Add output calibration/reset, tracker enable/disable, and duplicate-role protection.
+- [ ] Validate physical HMD only, HMD + one controller, and HMD + two controllers.
 - [ ] Add camera/physical-device coordinate alignment and clock synchronization.
-- [ ] Add virtual-device lifecycle management with duplicate-role protection.
-- [ ] Add controller input synthesis for trigger, grip, buttons, and locomotion.
 
-## M4 — VRChat integration and performance
+## Priority 2 — Desktop product workflow
 
-- [ ] Add VRChat OSC tracker output with role and coordinate mapping.
-- [ ] Add a separately testable SteamVR virtual HMD/controller/tracker output adapter.
-- [ ] Validate camera-only desktop/virtual-device workflows.
-- [ ] Validate physical HMD only, HMD plus one controller, and HMD plus two controllers.
-- [ ] Timestamp capture, inference, reconstruction, filtering, and output.
-- [ ] Use bounded latest-frame queues; report latency, FPS, and dropped frames.
+- [ ] Integrate multi-camera selection, calibration wizard, camera preview, 3D skeleton preview, and output settings into the Chinese GUI.
+- [ ] Provide calibration quality indicators: accepted image pairs, intrinsic RMS, stereo RMS, and per-joint reprojection error.
+- [ ] Persist camera configuration, calibration profiles, output settings, and performance preferences.
+- [ ] Provide reproducible diagnostic export and log capture.
+
+## Priority 3 — Hands and advanced IK (postponed)
+
+- [x] Keep experimental hand IK isolated behind an independent toggle.
+- [ ] Revisit hand tracking only after FBT is stable.
+- [ ] Add hand identity tracking and confidence-aware short-occlusion prediction.
+- [ ] Use articulated hand constraints as soft priors and preserve raw vision observations.
+
+## Existing foundation
+
+- [x] Windows camera capture with MSMF/DirectShow selection and latest-frame buffering.
+- [x] Chinese-first Qt desktop GUI, embedded terminal, and separate run logs.
+- [x] MediaPipe Pose and Hands adapters.
+- [x] Optional experimental hand IK, isolated from raw vision landmarks.
+- [x] Hardware-independent logical HMD/controller/body-tracker roles.
+- [x] Optional OpenVR-backed physical SteamVR device discovery and pose diagnostic.
 
 ## Quality gates
 
 Never label image-normalized or model-relative coordinates as calibrated world-space meters.
-Every stage needs unit tests and a reproducible diagnostic. A camera opening successfully does
-not prove its stream is RGB or suitable for a given landmark model. A pose observation alone
-does not imply controller input. Never register a virtual role while an active physical device
-already owns that role.
+The calibration board's physical square size defines the reconstructed world unit. Every
+triangulated joint must retain confidence, contributing camera IDs, and reprojection error.
+Reject unsynchronized camera samples rather than fusing them. Body constraints must remain
+soft priors and must never force visibly incorrect joints into a rigid pose. A 3D preview is
+not proof of VRChat output; tracker transport needs its own end-to-end validation.
