@@ -5,6 +5,7 @@ be imported and unit-tested on machines without SteamVR or VR hardware.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from math import isfinite, sqrt
 from time import monotonic
@@ -18,6 +19,7 @@ from openbodytrack.devices import (
 )
 
 STEAMVR_COORDINATE_SPACE = "steamvr_standing_meters"
+logger = logging.getLogger(__name__)
 
 
 class SteamVRDependencyError(RuntimeError):
@@ -231,20 +233,25 @@ class SteamVRProvider:
         if self._owns_runtime and self._openvr is not None:
             try:
                 self._openvr.shutdown()
-            except Exception:
+            except self._runtime_exception_types() as exc:
                 # Shutdown should not mask the original application error.
-                pass
+                logger.debug("OpenVR shutdown raised an error: %s", exc, exc_info=True)
         self._system = None
         self._owns_runtime = False
         self._metadata.clear()
         self._battery_cache.clear()
 
-    def __enter__(self) -> SteamVRProvider:
-        self.connect()
-        return self
-
-    def __exit__(self, _exc_type, _exc, _traceback) -> None:
-        self.close()
+    def _runtime_exception_types(self) -> tuple[type[Exception], ...]:
+        """Return expected binding/runtime exceptions without swallowing process errors."""
+        exception_types: list[type[Exception]] = [
+            OSError, RuntimeError, ValueError, TypeError, AttributeError, OverflowError
+        ]
+        error_type = getattr(
+            getattr(self._openvr, "error_code", None), "OpenVRError", None
+        )
+        if isinstance(error_type, type) and issubclass(error_type, Exception):
+            exception_types.append(error_type)
+        return tuple(exception_types)
 
     def _constant(self, name: str, default: int = 0) -> int:
         return _as_int(getattr(self._openvr, name, default))
@@ -255,7 +262,11 @@ class SteamVRProvider:
             return None
         try:
             value = self._system.getStringTrackedDeviceProperty(index, prop)
-        except Exception:
+        except self._runtime_exception_types() as exc:
+            logger.debug(
+                "OpenVR string property read failed index=%d property=%s: %s",
+                index, property_name, exc, exc_info=True,
+            )
             return None
         text = str(value).strip()
         return text or None
@@ -271,7 +282,11 @@ class SteamVRProvider:
                 role_value = _as_int(
                     self._system.getInt32TrackedDeviceProperty(index, role_property)
                 )
-            except Exception:
+            except self._runtime_exception_types() as exc:
+                logger.debug(
+                    "OpenVR controller role property failed index=%d: %s",
+                    index, exc, exc_info=True,
+                )
                 role_value = None
 
         # The controller-role query is retained as a fallback for runtimes or
@@ -281,7 +296,11 @@ class SteamVRProvider:
                 role_value = _as_int(
                     self._system.getControllerRoleForTrackedDeviceIndex(index)
                 )
-            except Exception:
+            except self._runtime_exception_types() as exc:
+                logger.debug(
+                    "OpenVR controller role query failed index=%d: %s",
+                    index, exc, exc_info=True,
+                )
                 role_value = None
 
         if role_value == left_value:
@@ -342,22 +361,32 @@ class SteamVRProvider:
                 supports_battery = bool(
                     self._system.getBoolTrackedDeviceProperty(index, supports_battery_prop)
                 )
-            except Exception:
+            except self._runtime_exception_types() as exc:
+                logger.debug(
+                    "OpenVR battery capability query failed index=%d: %s",
+                    index, exc, exc_info=True,
+                )
                 supports_battery = False
             if supports_battery:
                 try:
                     value = float(self._system.getFloatTrackedDeviceProperty(index, battery_prop))
                     if isfinite(value) and 0.0 <= value <= 1.0:
                         battery = value
-                except Exception:
-                    pass
+                except self._runtime_exception_types() as exc:
+                    logger.debug(
+                        "OpenVR battery level query failed index=%d: %s",
+                        index, exc, exc_info=True,
+                    )
                 if charging_prop is not None:
                     try:
                         charging = bool(
                             self._system.getBoolTrackedDeviceProperty(index, charging_prop)
                         )
-                    except Exception:
-                        pass
+                    except self._runtime_exception_types() as exc:
+                        logger.debug(
+                            "OpenVR charging state query failed index=%d: %s",
+                            index, exc, exc_info=True,
+                        )
 
         self._battery_cache[index] = (now, battery, charging)
         return battery, charging
@@ -396,7 +425,11 @@ class SteamVRProvider:
             try:
                 class_code = _as_int(self._system.getTrackedDeviceClass(index))
                 connected = bool(self._system.isTrackedDeviceConnected(index))
-            except Exception:
+            except self._runtime_exception_types() as exc:
+                logger.debug(
+                    "Skipping OpenVR device slot index=%d after query failure: %s",
+                    index, exc, exc_info=True,
+                )
                 continue
 
             metadata = self._metadata.get(index)
