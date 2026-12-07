@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from threading import Event
 
 import cv2
 import numpy as np
@@ -59,7 +58,10 @@ class _CalibrationWorker(QObject):
                 if image is None:
                     continue
                 gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-                image_size = (gray.shape[1], gray.shape[0])
+                current_size = (gray.shape[1], gray.shape[0])
+                if image_size is not None and current_size != image_size:
+                    raise RuntimeError(f"{camera_id}: calibration images have mixed resolutions")
+                image_size = current_size
                 found, corners = cv2.findChessboardCorners(
                     gray, BOARD, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
                 )
@@ -191,6 +193,7 @@ class CalibrationWizard(QWidget):
         layout.addWidget(QLabel(
             "多摄像头标定向导 · 使用 9×6 内角点棋盘格，每格 25 mm。"
             "固定摄像头后再标定；标定板需要同时出现在所有摄像头画面中。"
+            "所有摄像头应看到同一块标定板的同一面，并尽量保持棋盘格方向一致。"
         ))
         config_row = QHBoxLayout()
         self.config_label = QLabel(f"摄像头配置：{self.config_path}")
