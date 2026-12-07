@@ -1,0 +1,43 @@
+name: Windows Desktop EXE
+
+on:
+  push:
+    branches: ["main", "develop/**", "feature/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install application and packager
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pyinstaller
+      - name: Build portable GUI application
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name OpenBodyTrack --paths src --add-data "config/cameras.example.yaml;config" --collect-all mediapipe --collect-all cv2 --collect-all PySide6 --hidden-import openbodytrack.calibration_wizard run_openbodytrack.py
+      - name: Add quick-start guide
+        shell: pwsh
+        run: |
+          @'
+          OpenBodyTrack portable Windows build
+
+          1. Extract this folder.
+          2. Double-click OpenBodyTrack.exe.
+          3. Open the 摄像头标定 tab and follow the on-screen steps.
+          4. Keep config and assets folders beside the executable.
+
+          Python is not required on the target computer.
+          @' | Set-Content dist/OpenBodyTrack/使用说明.txt -Encoding UTF8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenBodyTrack-Windows-x64
+          path: dist/OpenBodyTrack/
+          if-no-files-found: error
