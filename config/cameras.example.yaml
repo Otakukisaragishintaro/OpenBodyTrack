@@ -1,0 +1,13 @@
+# Copy this file to cameras.yaml and adjust sources.
+# Numeric source = local camera index; quoted string = OpenCV stream URL.
+cameras:
+  - id: front
+    source: 0
+    width: 1280
+    height: 720
+    fps: 30
+  # - id: side
+  #   source: 1
+  #   width: 1280
+  #   height: 720
+  #   fps: 30
