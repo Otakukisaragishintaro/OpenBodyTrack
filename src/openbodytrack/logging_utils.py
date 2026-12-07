@@ -10,7 +10,7 @@ def configure_logging(level: str = "INFO", file_enabled: bool = True,
     """Configure console logging and optional detailed rotating logs."""
     numeric_level = getattr(logging, level.upper(), None)
     if not isinstance(numeric_level, int):
-        raise ValueError(f"Unknown log level: {level}")
+        raise ValueError(f"Unknown log level: {level}")  # noqa: TRY004 - invalid values are ValueError.
 
     root = logging.getLogger()
     root.handlers.clear()
