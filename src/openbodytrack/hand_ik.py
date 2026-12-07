@@ -142,7 +142,7 @@ class HandIKSolver:
         errors_after: list[float] = []
         for chain in FINGER_CHAINS:
             lengths: list[float] = []
-            for parent, child in zip(chain, chain[1:]):
+            for parent, child in itertools.pairwise(chain):
                 ratio = profile.get((parent, child))
                 if ratio is None:
                     break
