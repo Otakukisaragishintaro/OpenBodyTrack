@@ -377,8 +377,9 @@ class MainWindow(QMainWindow):
                             )
                             continue
                         calibration_states.append(f"{label}已校准")
+                        frame_height, frame_width = frame.shape[:2]
                         points = [
-                            (int(x * width), int(y * height))
+                            (int(x * frame_width), int(y * frame_height))
                             for x, y in result.image_points
                         ]
                         for start, end in HAND_EDGES:
