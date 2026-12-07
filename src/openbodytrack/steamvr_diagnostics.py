@@ -9,8 +9,8 @@ from openbodytrack.devices import DeviceRole, TrackingStatus
 from openbodytrack.steamvr import (
     SteamVRConnectionError,
     SteamVRDependencyError,
-    SteamVRProvider,
     SteamVRDeviceSnapshot,
+    SteamVRProvider,
 )
 
 
