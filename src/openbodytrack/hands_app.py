@@ -44,6 +44,13 @@ def main() -> None:
             detections += len(hands)
             frame_count += 1
             detector.draw(frame, hands)
+            for index, classification in enumerate(handedness):
+                if index < len(hands) and classification.classification:
+                    wrist = hands[index].landmark[0]
+                    label = classification.classification[0].label
+                    cv2.putText(frame, label,
+                                (int(wrist.x * frame.shape[1]), int(wrist.y * frame.shape[0])),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (40, 220, 40), 2)
             cv2.putText(frame, f"Hands: {len(hands)} | inference: {infer_ms:.1f} ms",
                         (16, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (40, 220, 40), 2)
             cv2.imshow("OpenBodyTrack - Hand Tracking Test", frame)
