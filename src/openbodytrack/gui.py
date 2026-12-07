@@ -29,8 +29,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from openbodytrack.capture import BACKENDS, CameraCapture
 from openbodytrack.calibration_wizard import CalibrationWizard
+from openbodytrack.capture import BACKENDS, CameraCapture
 from openbodytrack.hand_ik import HandIKSolver
 from openbodytrack.hands import MediaPipeHandsDetector
 from openbodytrack.logging_utils import configure_logging
