@@ -4,7 +4,6 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
-from sys import executable, frozen
 from time import perf_counter
 
 import cv2
@@ -39,7 +38,7 @@ class _CalibrationWorker(QObject):
         try:
             result = self._calibrate()
             self.finished.emit("标定完成", result)
-        except (OSError, ValueError, KeyError, RuntimeError, yaml.YAMLError) as exc:
+        except Exception as exc:  # noqa: BLE001 - report worker failures to the GUI
             logger.exception("GUI calibration failed")
             self.failed.emit(str(exc))
 
@@ -177,11 +176,11 @@ class CalibrationWizard(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        executable_dir = Path(executable).resolve().parent
+        executable_dir = Path(sys.executable).resolve().parent
         app_root = next(
             (parent for parent in (executable_dir, *executable_dir.parents)
              if (parent / "pyproject.toml").is_file() and (parent / "config").is_dir()),
-            Path.cwd() if not frozen else executable_dir,
+            Path.cwd() if not getattr(sys, "frozen", False) else executable_dir,
         )
         self.app_root = app_root
         self.config_path = app_root / "config" / "cameras.yaml"
