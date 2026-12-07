@@ -261,6 +261,7 @@ class CalibrationWizard(QWidget):
             if len(self.camera_items) < 2:
                 raise ValueError("配置文件至少需要两台摄像头")
             self.samples = {str(item["id"]): [] for item in self.camera_items}
+            self.calculate_button.setEnabled(False)
             for item in self.camera_items:
                 camera_id = str(item["id"])
                 cap = CameraCapture(
