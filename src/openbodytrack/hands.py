@@ -23,15 +23,25 @@ class MediaPipeHandsDetector:
         )
         logger.info("MediaPipe Hands initialized max_num_hands=%s", max_num_hands)
 
-    def process(self, image_bgr: object):
+    def process_detailed(self, image_bgr: object):
+        """Return image landmarks, model-relative 3D landmarks, handedness, and latency."""
         started = perf_counter()
         rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
         result = self._hands.process(rgb)
         elapsed_ms = (perf_counter() - started) * 1000.0
         hands = result.multi_hand_landmarks or []
-        logger.debug("hand inference elapsed_ms=%.2f detected_hands=%d",
-                     elapsed_ms, len(hands))
-        return hands, result.multi_handedness or [], elapsed_ms
+        world_hands = result.multi_hand_world_landmarks or []
+        handedness = result.multi_handedness or []
+        logger.debug(
+            "hand inference elapsed_ms=%.2f detected_hands=%d world_hands=%d",
+            elapsed_ms, len(hands), len(world_hands),
+        )
+        return hands, world_hands, handedness, elapsed_ms
+
+    def process(self, image_bgr: object):
+        """Backward-compatible image-landmark API used by existing CLI tools."""
+        hands, _world_hands, handedness, elapsed_ms = self.process_detailed(image_bgr)
+        return hands, handedness, elapsed_ms
 
     def draw(self, image_bgr: object, hands: list) -> object:
         for landmarks in hands:
