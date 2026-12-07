@@ -81,7 +81,15 @@ def _draw_3d_preview(pose: Pose3D, width: int = 900, height: int = 520):
         center_x = (min_x + max_x) / 2.0
         center_y = (min_y + max_y) / 2.0
 
-        def to_pixel(name: str, *, panel_left=left, panel_right=right, axis=horizontal_axis,\n                     x_center=center_x, y_center=center_y, pixel_scale=scale):
+        def to_pixel(
+            name: str,
+            panel_left=left,
+            panel_right=right,
+            axis=horizontal_axis,
+            x_center=center_x,
+            y_center=center_y,
+            pixel_scale=scale,
+        ):
             item = points.get(name)
             if item is None:
                 return None
