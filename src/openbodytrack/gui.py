@@ -11,7 +11,7 @@ from threading import Thread
 
 import cv2
 from PySide6.QtCore import QObject, QProcess, QTimer, Qt, Signal
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtGui import QImage, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QPushButton, QPlainTextEdit, QSpinBox,
@@ -94,6 +94,7 @@ class MainWindow(QMainWindow):
         self.terminal.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
         self.terminal.readyReadStandardOutput.connect(self._read_terminal_stdout)
         self.terminal.readyReadStandardError.connect(self._read_terminal_stderr)
+        self.terminal.started.connect(self._terminal_started)
         self.terminal.finished.connect(self._terminal_finished)
         self.terminal.errorOccurred.connect(self._terminal_error)
 
@@ -378,7 +379,7 @@ class MainWindow(QMainWindow):
 
     def _read_terminal_stdout(self) -> None:
         data = bytes(self.terminal.readAllStandardOutput())
-        self.terminal_output.moveCursor(self.terminal_output.textCursor().MoveOperation.End)
+        self.terminal_output.moveCursor(QTextCursor.MoveOperation.End)
         self.terminal_output.insertPlainText(data.decode(self._terminal_encoding(), errors="replace"))
         self.terminal_output.ensureCursorVisible()
 
@@ -399,6 +400,10 @@ class MainWindow(QMainWindow):
         self.terminal_output.appendPlainText(f"> {command}")
         self.terminal.write((command + "\r\n").encode(self._terminal_encoding(), errors="replace"))
         self.command_input.clear()
+
+    def _terminal_started(self) -> None:
+        self.terminal_state.setText("终端状态：运行中")
+        logger.info("系统命令行已启动")
 
     def _terminal_finished(self, exit_code: int, _status) -> None:
         self.terminal_state.setText(f"终端状态：已退出（代码 {exit_code}）")
