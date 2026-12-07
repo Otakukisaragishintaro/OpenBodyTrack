@@ -6,9 +6,9 @@ World landmarks remain model-relative estimates, not calibrated metric measureme
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Iterable
 from dataclasses import dataclass
-import itertools
 from statistics import median
 from time import perf_counter
 
