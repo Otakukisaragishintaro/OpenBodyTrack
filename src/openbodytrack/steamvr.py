@@ -372,7 +372,6 @@ class SteamVRProvider:
         if not isfinite(timestamp):
             raise ValueError("now must be finite")
 
-        openvr = self._openvr
         origin_name = (
             "TrackingUniverseStanding"
             if self._tracking_origin == "standing"
