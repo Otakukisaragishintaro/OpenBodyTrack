@@ -15,9 +15,9 @@ python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
-The desktop GUI includes a **摄像头标定** tab. A portable Windows build is produced by the Windows Desktop EXE workflow: download the `OpenBodyTrack-Windows-x64` artifact, extract the folder, and double-click `OpenBodyTrack.exe`. Python is not required on the target computer. The packaged build hides the developer terminal; normal operation is GUI-driven.
+The desktop GUI includes a **摄像头标定** tab. A portable Windows GUI launcher is produced by the Windows Desktop EXE workflow. Download the `OpenBodyTrack-Windows-x64` artifact and extract it to `dist/OpenBodyTrack/` inside your existing Git checkout, then double-click `dist/OpenBodyTrack/OpenBodyTrack.exe`. It reads `config/cameras.yaml` and writes calibration data under the repository's `assets/` directory by locating the checkout root. The EXE does not contain or replace the Git repository, source code, camera configuration, or calibration data. Continue using Git normally from the project root; `dist/` is ignored by Git. Python is not required to launch the packaged GUI.
 
-The current EXE milestone provides the desktop shell, guided multi-camera calibration, and a GUI button to launch the existing 3D reconstruction preview. VRChat OSC and native SteamVR tracker output are still separate development milestones; the EXE does not imply those features are complete.
+The EXE is only a packaged GUI launcher with the dependencies needed to run the desktop interface and calibration workflow; it is not a replacement for the source checkout. VRChat OSC and native SteamVR tracker output are still separate development milestones; the EXE does not imply those features are complete.
 
 ## Full-body tracking: first two-camera test
 
