@@ -52,7 +52,6 @@ class _CalibrationWorker(QObject):
 
         intrinsics = {}
         image_sizes = {}
-        image_points_by_camera = {}
         accepted_by_camera = {}
         for camera_id in ids:
             objects, image_points = [], []
@@ -86,12 +85,10 @@ class _CalibrationWorker(QObject):
             )
             intrinsics[camera_id] = (matrix, distortion)
             image_sizes[camera_id] = image_size
-            image_points_by_camera[camera_id] = (objects, image_points)
             accepted_by_camera[camera_id] = {"intrinsic_images": len(objects), "intrinsic_rms_px": float(rms)}
 
         anchor = ids[0]
         anchor_matrix, anchor_distortion = intrinsics[anchor]
-        anchor_objects, anchor_points = image_points_by_camera[anchor]
         cameras = [{
             "id": anchor, "image_width": image_sizes[anchor][0],
             "image_height": image_sizes[anchor][1],
@@ -286,7 +283,7 @@ class CalibrationWizard(QWidget):
             self.timer.start(80)
             self.capture_button.setEnabled(True)
             self.status.setText("步骤 2：移动标定板，确保每台摄像头都能清楚看到完整棋盘格。")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface camera/config failures in the GUI
             self.close_cameras()
             QMessageBox.critical(self, "无法打开摄像头", str(exc))
 
