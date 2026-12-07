@@ -170,12 +170,16 @@ class CalibrationWizard(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.config_path = Path("config/cameras.yaml")
-        self.output_path = Path("assets/calibration/multiview.yaml")
+        app_root = Path(__import__("sys").executable).resolve().parent if getattr(__import__("sys"), "frozen", False) else Path.cwd()
+        self.app_root = app_root
+        self.config_path = app_root / "config" / "cameras.yaml"
+        if not self.config_path.is_file() and (app_root / "config" / "cameras.example.yaml").is_file():
+            self.config_path = app_root / "config" / "cameras.example.yaml"
+        self.output_path = app_root / "assets" / "calibration" / "multiview.yaml"
         self.captures: dict[str, cv2.VideoCapture] = {}
         self.camera_items: list[dict] = []
         self.samples: dict[str, list[Path]] = {}
-        self.sample_root = Path("assets/calibration/gui_samples")
+        self.sample_root = app_root / "assets" / "calibration" / "gui_samples"
         self.worker_thread: QThread | None = None
         self.worker: _CalibrationWorker | None = None
         self._build_ui()
@@ -266,12 +270,16 @@ class CalibrationWizard(QWidget):
             QMessageBox.critical(self, "无法打开摄像头", str(exc))
 
     def _update_previews(self):
+        for cap in self.captures.values():
+            if not cap.grab():
+                self.status.setText("至少一台摄像头采集失败，请检查连接。")
+                return
         for item in self.camera_items:
             camera_id = str(item["id"])
             cap = self.captures.get(camera_id)
             if cap is None:
                 continue
-            ok, frame = cap.read()
+            ok, frame = cap.retrieve()
             if not ok or frame is None:
                 item["_preview_label"].setText(f"{camera_id}\n读取画面失败")
                 continue
@@ -362,8 +370,8 @@ class CalibrationWizard(QWidget):
         for item in self.camera_items:
             label = item.get("_preview_label")
             if label is not None:
-                label.clear()
-                label.setText(str(item["id"]) + "\n已停止")
+                self.preview_row.removeWidget(label)
+                label.deleteLater()
         self.camera_items = []
         self.capture_button.setEnabled(False)
 
