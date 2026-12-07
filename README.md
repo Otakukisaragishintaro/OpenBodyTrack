@@ -15,7 +15,9 @@ python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
-The existing `openbodytrack` command opens the desktop GUI. The first end-to-end multi-camera FBT preview is currently available through the `openbodytrack-fbt` diagnostic command; its next milestone is integration into the main GUI.
+The desktop GUI includes a **摄像头标定** tab. A portable Windows GUI launcher is produced by the Windows Desktop EXE workflow. Download the `OpenBodyTrack-Windows-x64` artifact and extract it to `dist/OpenBodyTrack/` inside your existing Git checkout, then double-click `dist/OpenBodyTrack/OpenBodyTrack.exe`. It reads `config/cameras.yaml` and writes calibration data under the repository's `assets/` directory by locating the checkout root. The EXE does not contain or replace the Git repository, source code, camera configuration, or calibration data. Continue using Git normally from the project root; `dist/` is ignored by Git. Python is not required to launch the packaged GUI.
+
+The EXE is only a packaged GUI launcher with the dependencies needed to run the desktop interface and calibration workflow; it is not a replacement for the source checkout. VRChat OSC and native SteamVR tracker output are still separate development milestones; the EXE does not imply those features are complete.
 
 ## Full-body tracking: first two-camera test
 
@@ -29,46 +31,19 @@ Copy-Item config/cameras.example.yaml config/cameras.yaml
 
 Edit `config/cameras.yaml` and set the correct camera indices, capture backends, and resolutions. Start with two cameras. Mount them firmly so both can see the whole body, with overlapping views from different angles. Keep their capture resolutions identical to the resolutions used during calibration.
 
-### 2. Capture synchronized chessboard samples
+### 2. Complete calibration in the GUI
 
-Use a rigid, flat chessboard with **9 × 6 inner corners**. The example workflow uses 25 mm squares, entered as 0.025 meters. Keep the printed face visible to every camera.
+Open the **摄像头标定** tab and select `config/cameras.yaml` (or start from the included `config/cameras.example.yaml`). Click **打开摄像头预览**. The GUI shows every camera and whether it can detect the complete 9 × 6 inner-corner chessboard.
 
-```powershell
-python tools/capture_extrinsics.py --config config/cameras.yaml
-```
+Move the same rigid board through varied positions, distances, and tilts while keeping its printed face consistently oriented toward all cameras. You can click **采集同步样本** to save a set manually, or use **开始自动采集** (default target: 20 sets). Automatic mode saves only when every camera detects the board, frame timestamps are within 40 ms, and the board pose has changed sufficiently from the previous saved sample. It waits at least one second between sets, stops at the target, and can be paused at any time. Keep moving and tilting the board slowly; automatic capture does not move the board for you. Collect at least 15–20 varied sets; at least 10 valid synchronized pairs are required for each camera pair.
 
-A window opens for each camera. Show the board to all cameras at the same time, move it through different positions, distances, and tilts, and press **Space** to save a synchronized image set. Capture at least 15–20 good sets; more varied views are better. Press Esc to finish.
+Click **计算并保存标定**. The GUI calculates each camera's intrinsics and the rig extrinsics in a background worker, displays reprojection-error summaries, and saves `assets/calibration/multiview.yaml`. The prior calibration file is replaced only after a new calibration calculation succeeds. After calibration, click **启动全身追踪** in the same tab to launch the current 2D-to-3D reconstruction preview without entering a terminal command. The preview is currently shown in separate OpenCV windows; an embedded Qt tracking viewport and VRChat output remain future work.
 
-The same image sets are used for per-camera intrinsic calibration and for relative camera-position calibration. Avoid blurry images, a bent board, and views where the board is partly outside the image.
-
-### 3. Calibrate each camera's lens
-
-Run once for every camera ID. Example for cameras named `front` and `side`:
-
-```powershell
-python tools/calibrate_intrinsics.py --images assets/calibration/extrinsics_samples/front --columns 9 --rows 6 --square-size 0.025 --output assets/calibration/intrinsics/front.yaml
-python tools/calibrate_intrinsics.py --images assets/calibration/extrinsics_samples/side --columns 9 --rows 6 --square-size 0.025 --output assets/calibration/intrinsics/side.yaml
-```
-
-Use the same physical square size for all cameras. Here, 0.025 means 25 mm expressed in meters.
-
-### 4. Calibrate the shared camera coordinate system
-
-The first camera listed is the world-coordinate anchor:
-
-```powershell
-python tools/calibrate_extrinsics.py --samples assets/calibration/extrinsics_samples --intrinsics assets/calibration/intrinsics --cameras front side --columns 9 --rows 6 --square-size-m 0.025 --output assets/calibration/multiview.yaml
-```
-
-For three cameras, append the third camera ID, for example `front side rear`. Each non-anchor camera needs at least 10 synchronized usable image pairs with the anchor camera.
+The included chessboard has **9 × 6 inner corners**, with 25 mm squares. Print at 100% scale and verify a square measures 25 mm. Use a rigid flat backing; do not use a curled sheet.
 
 ### 5. Start the 3D full-body preview
 
-```powershell
-openbodytrack-fbt --config config/cameras.yaml --calibration assets/calibration/multiview.yaml
-```
-
-The command opens the per-camera 2D pose previews and a separate front/side projection of the reconstructed 3D skeleton. Press Q or Esc to exit.
+Use the **启动全身追踪** button in the GUI's 摄像头标定 tab. The current preview opens per-camera 2D pose windows and a separate front/side projection of the reconstructed 3D skeleton. Press Q or Esc in a preview window to exit. The source-only CLI remains available for developer diagnostics.
 
 Useful performance setting:
 
@@ -97,7 +72,7 @@ This is a working reconstruction foundation, not yet a finished VRChat tracker d
 2. Add three-or-more camera fusion, confidence-aware temporal filtering, occlusion handling, and ground/foot constraints.
 3. Add VRChat OSC tracker output first, so webcam-only operation can be validated without a physical VR headset.
 4. Add optional native SteamVR virtual tracker output.
-5. Integrate the complete calibration, tracking, preview, and output workflow into the Chinese GUI.
+5. Integrate the complete live tracking, preview, and output workflow into the Chinese GUI.
 6. Return to detailed hand/finger tracking only after the full-body system is stable.
 
 ## Mixed VR hardware compatibility
@@ -114,7 +89,7 @@ The optional `openbodytrack-steamvr` command only discovers and reads physical S
 
 ## Other developer commands
 
-- `openbodytrack`: Chinese desktop GUI (camera preview, logs, terminal).
+- `openbodytrack`: Chinese desktop GUI (camera preview, calibration wizard, logs; developer terminal only in source mode).
 - `openbodytrack-cli`: existing multi-camera 2D pose preview.
 - `openbodytrack-camera-test`: camera diagnostics.
 - `openbodytrack-hands`: separate hand-tracking experiment (not the current priority).
@@ -122,3 +97,6 @@ The optional `openbodytrack-steamvr` command only discovers and reads physical S
 - `openbodytrack-fbt`: multi-camera 3D full-body tracking preview.
 
 See [docs/roadmap.md](docs/roadmap.md) and [docs/device-architecture.md](docs/device-architecture.md) for architecture and planned work.
+
+
+For the portable Windows build, extract the `OpenBodyTrack-Windows-x64` artifact into this repository's `dist/OpenBodyTrack` folder. Launch `OpenBodyTrack.exe` directly; source files, Git metadata, camera configuration, calibration samples, calibration output, and logs remain in the repository workspace and are not embedded into or overwritten by the launcher.

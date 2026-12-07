@@ -1,0 +1,43 @@
+name: Windows Desktop EXE
+
+on:
+  # The portable runtime is large; do not rebuild it for every source commit.
+  # Build only on an explicit request or a version tag.
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install application and packager
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pyinstaller
+      - name: Build portable GUI application
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name OpenBodyTrack --paths src --collect-all mediapipe --collect-all cv2 --collect-all PySide6 --hidden-import openbodytrack.calibration_wizard --hidden-import openbodytrack.fbt_app --collect-all google.protobuf --collect-all absl --collect-all flatbuffers run_openbodytrack.py
+      - name: Add quick-start guide
+        shell: pwsh
+        run: |
+          @(
+            "OpenBodyTrack portable Windows build"
+            ""
+            "1. Extract this folder under the existing repository's dist\OpenBodyTrack directory."
+            "2. Double-click OpenBodyTrack.exe."
+            "3. The app reads config and writes calibration data in the repository root."
+            "4. Continue using Git normally; dist is ignored by Git."
+            ""
+            "Python is not required to launch the packaged GUI."
+          ) | Set-Content dist/OpenBodyTrack/使用说明.txt -Encoding UTF8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenBodyTrack-Windows-x64
+          path: dist/OpenBodyTrack/
+          if-no-files-found: error

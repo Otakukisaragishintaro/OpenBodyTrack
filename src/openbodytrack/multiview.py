@@ -6,10 +6,10 @@ not silently assumed to be meters.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import exp, isfinite
 from statistics import median
-from typing import Mapping, Sequence
 
 import cv2
 import numpy as np

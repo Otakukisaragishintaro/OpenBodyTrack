@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from openbodytrack.calibration_wizard import CalibrationWizard
 from openbodytrack.capture import BACKENDS, CameraCapture
 from openbodytrack.hand_ik import HandIKSolver
 from openbodytrack.hands import MediaPipeHandsDetector
@@ -132,12 +133,16 @@ class MainWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._update_frame)
         self.statusBar().showMessage("就绪")
-        self._start_terminal()
+        if not getattr(sys, "frozen", False):
+            self._start_terminal()
 
     def _build_ui(self) -> None:
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_main_page(), "主界面")
-        self.tabs.addTab(self._build_terminal_page(), "命令行终端")
+        self.calibration_wizard = CalibrationWizard(self)
+        self.tabs.addTab(self.calibration_wizard, "摄像头标定")
+        if not getattr(sys, "frozen", False):
+            self.tabs.addTab(self._build_terminal_page(), "开发者终端")
         self.tabs.addTab(self._build_log_page(), "运行日志")
         self.setCentralWidget(self.tabs)
 
@@ -491,6 +496,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         self.stop_camera()
+        self.calibration_wizard.close_cameras()
+        self.calibration_wizard.stop_tracking()
         if self.hands is not None:
             self.hands.close()
             self.hands = None
