@@ -283,19 +283,17 @@ class CalibrationWizard(QWidget):
             QMessageBox.critical(self, "无法打开摄像头", str(exc))
 
     def _update_previews(self):
-        for cap in self.captures.values():
-            if not cap.grab():
-                self.status.setText("至少一台摄像头采集失败，请检查连接。")
-                return
         for item in self.camera_items:
             camera_id = str(item["id"])
             cap = self.captures.get(camera_id)
             if cap is None:
                 continue
-            ok, frame = cap.retrieve()
-            if not ok or frame is None:
-                item["_preview_label"].setText(f"{camera_id}\n读取画面失败")
+            packet = cap.read_latest()
+            if packet is None:
+                if cap.error:
+                    item["_preview_label"].setText(f"{camera_id}\\n{cap.error}")
                 continue
+            frame = packet.image
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             found, corners = cv2.findChessboardCorners(
                 gray, BOARD, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
@@ -312,7 +310,8 @@ class CalibrationWizard(QWidget):
             )
             item["_preview_label"].setPixmap(pixmap)
             item["_board_found"] = bool(found)
-            item["_last_frame"] = frame\n            item["_last_timestamp"] = packet.timestamp
+            item["_last_frame"] = frame
+            item["_last_timestamp"] = packet.timestamp
 
     def capture_sample(self):
         if not self.camera_items:
