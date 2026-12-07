@@ -1,5 +1,7 @@
 """Command-line diagnostic for SteamVR physical-device discovery."""
 
+# ruff: noqa: I001 -- keep the explicit future/stdlib/project import grouping.
+
 from __future__ import annotations
 
 import argparse
