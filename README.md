@@ -1,72 +1,124 @@
 # OpenBodyTrack
 
-**面向实时 3D 重建、混合 VR 设备和无穿戴 VR 交互的开源多摄像头动捕项目。**
+**Windows-first, Chinese-language markerless full-body tracking for VRChat and mixed VR hardware.**
 
-本项目以 Windows 桌面 GUI 为主要使用入口，界面采用中文。设计目标是不强制用户购买某一套 VR 硬件：既支持纯摄像头驱动虚拟设备，也支持实体头显、单侧/双侧手柄与摄像头混合追踪。
+The immediate product goal is webcam-only full-body tracking: detect body landmarks from multiple views, calibrate the cameras into one shared coordinate system, reconstruct a 3D skeleton, and then drive VR trackers. Hand/finger tracking is deliberately postponed until the full-body pipeline is reliable.
 
-## Windows 安装与启动
+## Windows installation
 
-建议使用 64 位 Python 3.11：
+Use 64-bit Python 3.11:
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
-openbodytrack
 ```
 
-启动后提供三个独立页面：
+The existing `openbodytrack` command opens the desktop GUI. The first end-to-end multi-camera FBT preview is currently available through the `openbodytrack-fbt` diagnostic command; its next milestone is integration into the main GUI.
 
-- **主界面**：扫描摄像头、选择采集后端、预览画面、启用/关闭手部追踪。
-- **命令行终端**：内嵌系统命令行窗口。Windows 使用 cmd.exe，可运行诊断命令并查看输出。
-- **运行日志**：独立显示程序内部日志，与终端输出分开；可切换 DEBUG 详细级别和滚动文件日志。
+## Full-body tracking: first two-camera test
 
-## VR 硬件兼容目标
+### 1. Configure the cameras
 
-OpenBodyTrack 采用硬件无关的逻辑设备角色，计划支持：
-
-- 纯摄像头：由摄像头估计头部、双手和身体姿态，再由虚拟设备输出层提供相应 VR 设备姿态。
-- 实体 HMD：实体头显提供头部锚点，摄像头补充身体和手部。
-- 实体 HMD + 单侧手柄：实体设备拥有对应角色，摄像头补充缺失手部和身体追踪。
-- 实体 HMD + 双手柄：实体设备提供头部和手腕锚点，摄像头补充手指、肘部、躯干和腿部。
-- 额外实体 Tracker：实体 Tracker 优先占用对应身体角色，摄像头补齐未覆盖部位。
-
-这些是项目的兼容目标；实际虚拟 HMD、虚拟手柄和虚拟 Tracker 注册仍在开发中。
-
-## SteamVR 实体设备测试
-
-SteamVR 支持是可选安装项，不会影响纯摄像头模式。先启动 SteamVR 并确认设备已完成连接，然后在仓库目录的 PowerShell 中运行：
+Copy the example configuration:
 
 ```powershell
-pip install -e ".[dev,steamvr]"
-openbodytrack-steamvr --once
+Copy-Item config/cameras.example.yaml config/cameras.yaml
 ```
 
-持续刷新设备状态：
+Edit `config/cameras.yaml` and set the correct camera indices, capture backends, and resolutions. Start with two cameras. Mount them firmly so both can see the whole body, with overlapping views from different angles. Keep their capture resolutions identical to the resolutions used during calibration.
+
+### 2. Capture synchronized chessboard samples
+
+Use a rigid, flat chessboard with **9 × 6 inner corners**. The example workflow uses 25 mm squares, entered as 0.025 meters. Keep the printed face visible to every camera.
 
 ```powershell
-openbodytrack-steamvr --interval 0.1 --hide-serial
+python tools/capture_extrinsics.py --config config/cameras.yaml
 ```
 
-诊断会列出 HMD、左/右手柄、未分配手柄、Generic Tracker 和定位基站，并报告连接状态、追踪状态、位置、方向和可用的设备信息。当前 Generic Tracker 会先显示为通用 Tracker，不会擅自将它判断为腰部或脚部设备。首次测试建议使用 `--once`；如需分享输出，请加 `--hide-serial` 隐藏设备序列号。
+A window opens for each camera. Show the board to all cameras at the same time, move it through different positions, distances, and tilts, and press **Space** to save a synchronized image set. Capture at least 15–20 good sets; more varied views are better. Press Esc to finish.
 
-该诊断只读取实体设备，不会创建虚拟设备，也不会改变 SteamVR 设置。没有 SteamVR 时，OpenBodyTrack 的主 GUI 和摄像头功能仍可正常使用。
+The same image sets are used for per-camera intrinsic calibration and for relative camera-position calibration. Avoid blurry images, a bent board, and views where the board is partly outside the image.
 
-## 当前实现状态
+### 3. Calibrate each camera's lens
 
-目前已有桌面 GUI、摄像头采集基础、MediaPipe 手部/人体 2D 适配器、单摄像头棋盘格内参标定、实验性的手部骨架约束，以及硬件无关设备仲裁层。新增的 SteamVR provider 可以枚举实体设备并读取姿态；相机/SteamVR 坐标对齐、OpenXR provider、虚拟设备注册和控制器输入合成仍未实现。
+Run once for every camera ID. Example for cameras named `front` and `side`:
 
-详细架构见 [docs/device-architecture.md](docs/device-architecture.md)，研发计划见 [docs/roadmap.md](docs/roadmap.md)。
+```powershell
+python tools/calibrate_intrinsics.py --images assets/calibration/extrinsics_samples/front --columns 9 --rows 6 --square-size 0.025 --output assets/calibration/intrinsics/front.yaml
+python tools/calibrate_intrinsics.py --images assets/calibration/extrinsics_samples/side --columns 9 --rows 6 --square-size 0.025 --output assets/calibration/intrinsics/side.yaml
+```
 
-## 开发者命令行入口
+Use the same physical square size for all cameras. Here, 0.025 means 25 mm expressed in meters.
 
-- `openbodytrack`：桌面 GUI
-- `openbodytrack-cli`：多摄像头 2D 姿态预览
-- `openbodytrack-camera-test`：摄像头诊断
-- `openbodytrack-hands`：独立手部追踪测试
-- `openbodytrack-steamvr`：SteamVR 实体设备发现与姿态诊断
+### 4. Calibrate the shared camera coordinate system
 
-## 摄像头与 Windows Hello
+The first camera listed is the world-coordinate anchor:
 
-采集后端支持自动选择、Windows Media Foundation 和 DirectShow。Windows Hello 兼容设备可能包含 RGB 和红外传感器，但并非所有设备都会把红外流暴露给普通桌面应用；MediaPipe Hands 主要面向可见光 RGB 图像，红外画面不保证稳定识别。
+```powershell
+python tools/calibrate_extrinsics.py --samples assets/calibration/extrinsics_samples --intrinsics assets/calibration/intrinsics --cameras front side --columns 9 --rows 6 --square-size-m 0.025 --output assets/calibration/multiview.yaml
+```
+
+For three cameras, append the third camera ID, for example `front side rear`. Each non-anchor camera needs at least 10 synchronized usable image pairs with the anchor camera.
+
+### 5. Start the 3D full-body preview
+
+```powershell
+openbodytrack-fbt --config config/cameras.yaml --calibration assets/calibration/multiview.yaml
+```
+
+The command opens the per-camera 2D pose previews and a separate front/side projection of the reconstructed 3D skeleton. Press Q or Esc to exit.
+
+Useful performance setting:
+
+```powershell
+openbodytrack-fbt --model-complexity 0
+```
+
+Model complexity 0 is a lighter baseline for checking camera throughput; compare it with 1 after the pipeline works.
+
+## What is implemented in this FBT milestone
+
+- Synchronized multi-camera chessboard sample capture.
+- Existing per-camera intrinsic calibration workflow.
+- Relative extrinsic calibration for a two-or-more-camera rig, using the first camera as the shared-world anchor.
+- Camera model loading with explicit image dimensions, lens distortion, rotation, translation, and world-unit metadata.
+- Confidence-weighted multi-view DLT triangulation.
+- Reprojection-error rejection for inconsistent camera observations.
+- Timestamp-skew rejection so mismatched frames are not fused.
+- MediaPipe Pose inference for each camera and a live 3D skeleton preview.
+
+This is a working reconstruction foundation, not yet a finished VRChat tracker driver. The current preview does not yet send tracker data to VRChat or register virtual SteamVR trackers. Those are the next output milestones.
+
+## Development priorities
+
+1. Stabilize two-camera calibration and 3D body reconstruction on the user's Windows setup.
+2. Add three-or-more camera fusion, confidence-aware temporal filtering, occlusion handling, and ground/foot constraints.
+3. Add VRChat OSC tracker output first, so webcam-only operation can be validated without a physical VR headset.
+4. Add optional native SteamVR virtual tracker output.
+5. Integrate the complete calibration, tracking, preview, and output workflow into the Chinese GUI.
+6. Return to detailed hand/finger tracking only after the full-body system is stable.
+
+## Mixed VR hardware compatibility
+
+The long-term architecture continues to support:
+
+- Webcam-only tracking, with a virtual tracker output path.
+- A physical HMD with camera-driven body trackers.
+- A physical HMD plus one controller, with cameras filling missing tracking roles where supported.
+- A physical HMD plus two controllers, with cameras supplying additional body trackers.
+- Physical trackers taking precedence over camera-generated virtual trackers for the same role.
+
+The optional `openbodytrack-steamvr` command only discovers and reads physical SteamVR devices. It does not yet create virtual devices.
+
+## Other developer commands
+
+- `openbodytrack`: Chinese desktop GUI (camera preview, logs, terminal).
+- `openbodytrack-cli`: existing multi-camera 2D pose preview.
+- `openbodytrack-camera-test`: camera diagnostics.
+- `openbodytrack-hands`: separate hand-tracking experiment (not the current priority).
+- `openbodytrack-steamvr`: physical SteamVR device discovery.
+- `openbodytrack-fbt`: multi-camera 3D full-body tracking preview.
+
+See [docs/roadmap.md](docs/roadmap.md) and [docs/device-architecture.md](docs/device-architecture.md) for architecture and planned work.
