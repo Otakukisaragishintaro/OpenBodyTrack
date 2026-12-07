@@ -20,13 +20,14 @@
 - [x] Add backend-independent skeleton definitions and reusable FABRIK chain solver.
 - [x] Add hand IK as an optional post-processing stage; raw MediaPipe landmarks remain available.
 - [x] Calibrate finger-bone ratios against current palm width instead of fixed image pixels.
-- [ ] Validate hand IK on Windows with camera-distance changes, finger articulation, and two-hand overlap.
-- Lock skeleton topology and segment lengths.
-- Add confidence-aware One Euro/Kalman filtering.
-- Extend the generic skeleton model to branched full-body rigs and confidence-weighted multi-camera observations.
-- Add joint range constraints, left/right identity checks, and ground-plane estimation.
-- Add stance detection and foot locking.
-- Test turning, crouching, leg crossing, and brief camera occlusion.
+- [x] Replace rigid hand-chain solving with bounded, low-gain soft bone-length corrections.
+- [ ] Validate soft constraints on Windows with camera-distance changes, finger articulation, and two-hand overlap.
+- [ ] Add confidence-weighted observation fusion and anatomically plausible joint-angle constraints.
+- [ ] Add hand identity tracking and short-occlusion prediction independently of the IK toggle.
+- [ ] Add confidence-aware One Euro/Kalman filtering.
+- [ ] Extend the generic skeleton model to branched full-body rigs and confidence-weighted multi-camera observations.
+- [ ] Add ground-plane estimation, stance detection, and foot locking.
+- [ ] Test turning, crouching, leg crossing, and brief camera occlusion.
 
 ## M3 — Real-time performance
 
