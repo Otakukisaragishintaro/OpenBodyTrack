@@ -2,60 +2,35 @@
 
 **Open-source multi-camera body tracking for real-time 3D reconstruction and VR.**
 
-This branch adds configurable diagnostics, camera backend probing, a MediaPipe Hands feasibility app, and the first single-camera chessboard intrinsics calibration tool. Multi-camera extrinsics, 3D triangulation, IK, and VR output are still future work.
+The primary user experience is a Windows desktop GUI. It provides camera scanning, live preview, selectable Windows capture backends, optional MediaPipe hand tracking, and configurable detailed logs. The CLI entry point remains available for development diagnostics only.
 
-## Windows setup
+## Windows desktop app
 
-Use 64-bit Python 3.11. The dependency set installs the OpenCV contrib distribution used by the MediaPipe stack; avoid manually installing multiple OpenCV wheel variants into the same environment.
+Use 64-bit Python 3.11:
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
-Copy-Item config\cameras.example.yaml config\cameras.yaml
+openbodytrack
 ```
 
-## Camera compatibility testing
+The GUI opens with camera discovery and preview controls. Select a capture backend (Auto, Windows Media Foundation, or DirectShow), click **Scan cameras**, choose a discovered stream, then click **Open preview**. Enable **Hand tracking** to overlay MediaPipe hand landmarks and inference time. Enable **Save detailed logs** to write rotating diagnostic logs to `logs/openbodytrack.log`; **Debug level** increases diagnostic verbosity. Logs are also visible in the GUI.
 
-Scan camera indices with the default OpenCV backend:
+Windows Settings > Privacy & security > Camera must permit desktop-app access. If a camera is not found, switch the backend and scan again. OpenCV camera indices are not stable hardware IDs and cannot reliably identify RGB versus IR sensors.
 
-```powershell
-openbodytrack-camera-test --max-index 10 --backend any --log-file
-```
+## Windows Hello / IR camera compatibility
 
-If a device is missing, repeat with Windows Media Foundation and DirectShow:
+Hello-compatible devices may expose RGB and IR streams separately, but some drivers do not expose the IR sensor to ordinary desktop capture APIs. The GUI reports streams that OpenCV can open and read; it cannot guarantee that a stream is RGB or IR based on its index. Compare the preview images. MediaPipe Hands is primarily intended for visible-light RGB images, so an IR-only stream may be accessible but unsuitable for reliable hand tracking.
 
-```powershell
-openbodytrack-camera-test --max-index 10 --backend msmf --log-file
-openbodytrack-camera-test --max-index 10 --backend dshow --log-file
-```
+## Development CLI
 
-The diagnostic reports whether a device opens, which backend actually opened it, frame dimensions, and basic luminance statistics. OpenCV indices are not stable hardware IDs and do not reliably label RGB versus infrared sensors. Windows Settings > Privacy & security > Camera must permit desktop-app access. Some Windows Hello devices expose separate RGB and IR streams, and some drivers restrict simultaneous access.
+The following entry points remain for automated tests and developer troubleshooting, but are not the normal user workflow:
 
-## Hand-tracking feasibility test
-
-Select the camera index reported by the scan:
-
-```powershell
-openbodytrack-hands --source 0 --backend msmf --log-file --log-level DEBUG
-```
-
-Try `--backend dshow` if Media Foundation fails. The preview shows detected hand landmarks and inference time. Press Q or Esc to quit. The log file is `logs/openbodytrack.log`.
-
-**Windows Hello note:** Hello-compatible cameras commonly include an IR sensor, but the presence of an IR sensor does not guarantee that it is exposed as a normal OpenCV camera. MediaPipe Hands is primarily intended for ordinary visible-light images. If the selected stream is monochrome IR, the test may open successfully yet fail to detect hands. That is a useful compatibility result, not a successful tracking result. Prefer the RGB stream for the initial hand test.
-
-## Full-body 2D preview
-
-```powershell
-openbodytrack --config config/cameras.yaml --log-file --log-level DEBUG
-```
-
-Use numeric camera indices or quoted OpenCV-compatible stream URLs. Per-camera `backend` may be `any`, `msmf`, or `dshow`.
-
-## Optional detailed logging
-
-Logging is enabled at INFO on the console by default. Add `--log-file` to enable a rotating DEBUG log at `logs/openbodytrack.log` (5 MB per file, five backups). Use `--log-level DEBUG` for detailed console diagnostics. Without `--log-file`, no log file is created.
+- `openbodytrack-cli`: multi-camera 2D pose preview from YAML
+- `openbodytrack-camera-test`: command-line camera diagnostics
+- `openbodytrack-hands`: standalone hand tracking preview
 
 ## Intrinsic calibration
 
@@ -65,13 +40,6 @@ Capture at least 10 clear chessboard images from one camera, with the board at v
 python tools/calibrate_intrinsics.py --images .\calibration_photos\front --columns 9 --rows 6 --square-size 25 --output assets/calibration/front_intrinsics.yaml
 ```
 
-The output contains image dimensions, camera matrix, distortion coefficients, accepted image count, and RMS reprojection error. The square size is assumed to be in millimeters in this example. Use the same image resolution during subsequent tracking or recalibrate.
-
-## Current limitations
-
-- Intrinsic calibration is implemented for one camera at a time.
-- Multi-camera extrinsic calibration and synchronized 3D triangulation are not implemented yet.
-- 2D model landmarks are not world-space coordinates.
-- No SteamVR tracker output exists yet.
+This is single-camera intrinsic calibration only. Multi-camera extrinsic calibration, synchronized 3D triangulation, IK, and SteamVR output remain future work.
 
 See [docs/roadmap.md](docs/roadmap.md).
