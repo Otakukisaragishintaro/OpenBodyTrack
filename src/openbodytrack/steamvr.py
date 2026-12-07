@@ -6,7 +6,7 @@ be imported and unit-tested on machines without SteamVR or VR hardware.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import copysign, isfinite, sqrt
+from math import isfinite, sqrt
 from time import monotonic
 from typing import Any
 
@@ -171,6 +171,7 @@ class SteamVRProvider:
         self._system: Any | None = None
         self._owns_runtime = False
         self._tracking_origin = tracking_origin
+        self.coordinate_space = f"steamvr_{tracking_origin}_meters"
         self._battery_refresh_seconds = battery_refresh_seconds
         self._metadata: dict[int, dict[str, Any]] = {}
         self._battery_cache: dict[int, tuple[float, float | None, bool | None]] = {}
@@ -380,7 +381,9 @@ class SteamVRProvider:
         origin = self._constant(origin_name, 1 if self._tracking_origin == "standing" else 0)
 
         try:
-            poses = self._system.getDeviceToAbsoluteTrackingPose(origin, 0.0, None)
+            # Pass a non-ctypes placeholder so pyopenvr allocates and returns the
+            # full TrackedDevicePose_t array. Passing None requests a null buffer.
+            poses = self._system.getDeviceToAbsoluteTrackingPose(origin, 0.0, [])
         except Exception as exc:
             raise SteamVRConnectionError(f"Could not read SteamVR device poses: {exc}") from exc
 
@@ -437,6 +440,7 @@ class SteamVRProvider:
                         battery_fraction=None,
                         charging=None,
                         timestamp=timestamp,
+                        coordinate_space=self.coordinate_space,
                     )
                 )
                 continue
@@ -462,16 +466,29 @@ class SteamVRProvider:
             if position_valid or orientation_valid:
                 matrix = pose.mDeviceToAbsoluteTracking.m
                 if position_valid:
-                    position = (
+                    candidate_position = (
                         float(matrix[0][3]),
                         float(matrix[1][3]),
                         float(matrix[2][3]),
                     )
-                    velocity = _vec3_from_openvr(pose.vVelocity)
+                    if all(isfinite(value) for value in candidate_position):
+                        position = candidate_position
+                        velocity = _vec3_from_openvr(pose.vVelocity)
+                        angular_velocity = _vec3_from_openvr(pose.vAngularVelocity)
+                    else:
+                        position_valid = False
                 if orientation_valid:
-                    orientation = _matrix_to_quaternion_xyzw(matrix)
-                if position_valid:
-                    angular_velocity = _vec3_from_openvr(pose.vAngularVelocity)
+                    try:
+                        orientation = _matrix_to_quaternion_xyzw(matrix)
+                    except ValueError:
+                        orientation_valid = False
+
+            if position_valid and orientation_valid:
+                status = TrackingStatus.TRACKING
+            elif orientation_valid:
+                status = TrackingStatus.DEGRADED
+            else:
+                status = TrackingStatus.LOST
 
             snapshots.append(
                 SteamVRDeviceSnapshot(
@@ -498,6 +515,7 @@ class SteamVRProvider:
                     battery_fraction=battery,
                     charging=charging,
                     timestamp=timestamp,
+                    coordinate_space=self.coordinate_space,
                 )
             )
 
