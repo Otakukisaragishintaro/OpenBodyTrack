@@ -26,17 +26,16 @@ jobs:
       - name: Add quick-start guide
         shell: pwsh
         run: |
-          @'
-          OpenBodyTrack portable Windows build
-
-          1. Extract this folder.
-          2. Double-click OpenBodyTrack.exe.
-          3. Open the 摄像头标定 tab and follow the on-screen steps.
-          4. For the Git-based developer setup, extract this folder under the project's dist\OpenBodyTrack directory.
-          5. The app reads config and writes calibration files in the project root; Git remains the source of truth.
-
-          Python is not required to launch the packaged GUI.
-          @' | Set-Content dist/OpenBodyTrack/使用说明.txt -Encoding UTF8
+          @(
+            "OpenBodyTrack portable Windows build"
+            ""
+            "1. Extract this folder under the existing repository's dist\OpenBodyTrack directory."
+            "2. Double-click OpenBodyTrack.exe."
+            "3. The app reads config and writes calibration data in the repository root."
+            "4. Continue using Git normally; dist is ignored by Git."
+            ""
+            "Python is not required to launch the packaged GUI."
+          ) | Set-Content dist/OpenBodyTrack/使用说明.txt -Encoding UTF8
       - uses: actions/upload-artifact@v4
         with:
           name: OpenBodyTrack-Windows-x64
