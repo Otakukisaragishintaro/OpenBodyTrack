@@ -6,7 +6,7 @@ This branch adds configurable diagnostics, camera backend probing, a MediaPipe H
 
 ## Windows setup
 
-Use 64-bit Python 3.11.
+Use 64-bit Python 3.11. The dependency set installs the OpenCV contrib distribution used by the MediaPipe stack; avoid manually installing multiple OpenCV wheel variants into the same environment.
 
 ```powershell
 py -3.11 -m venv .venv
