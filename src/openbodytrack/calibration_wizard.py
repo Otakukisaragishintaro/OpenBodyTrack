@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
+from sys import executable, frozen
 from time import perf_counter
 
 import cv2
@@ -11,11 +12,12 @@ import numpy as np
 import yaml
 from PySide6.QtCore import QObject, QProcess, QThread, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QPixmap
-from openbodytrack.capture import CameraCapture
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout,
     QWidget,
 )
+
+from openbodytrack.capture import CameraCapture
 
 logger = logging.getLogger("openbodytrack.calibration")
 
@@ -37,7 +39,7 @@ class _CalibrationWorker(QObject):
         try:
             result = self._calibrate()
             self.finished.emit("标定完成", result)
-        except Exception as exc:
+        except (OSError, ValueError, KeyError, RuntimeError, yaml.YAMLError) as exc:
             logger.exception("GUI calibration failed")
             self.failed.emit(str(exc))
 
@@ -105,8 +107,8 @@ class _CalibrationWorker(QObject):
         for camera_id in ids[1:]:
             if image_sizes[camera_id] != image_sizes[anchor]:
                 raise RuntimeError("所有摄像头必须使用相同分辨率")
-            names = sorted(set(p.name for p in self.samples[anchor]) &
-                           set(p.name for p in self.samples[camera_id]))
+            names = sorted({p.name for p in self.samples[anchor]} &
+                           {p.name for p in self.samples[camera_id]})
             object_pairs, points_a, points_b = [], [], []
             for name in names:
                 path_a = next(p for p in self.samples[anchor] if p.name == name)
@@ -175,7 +177,12 @@ class CalibrationWizard(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        app_root = Path(__import__("sys").executable).resolve().parent if getattr(__import__("sys"), "frozen", False) else Path.cwd()
+        executable_dir = Path(executable).resolve().parent
+        app_root = next(
+            (parent for parent in (executable_dir, *executable_dir.parents)
+             if (parent / "pyproject.toml").is_file() and (parent / "config").is_dir()),
+            Path.cwd() if not frozen else executable_dir,
+        )
         self.app_root = app_root
         self.config_path = app_root / "config" / "cameras.yaml"
         if not self.config_path.is_file() and (app_root / "config" / "cameras.example.yaml").is_file():
