@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
+from time import perf_counter
 
 import cv2
 import numpy as np
@@ -322,6 +323,9 @@ class CalibrationWizard(QWidget):
             self.status.setText("暂不能采集：以下画面未识别完整棋盘格：" + "、".join(missing))
             return
         timestamps = [float(i["_last_timestamp"]) for i in self.camera_items]
+        if perf_counter() - min(timestamps) > 0.15:
+            self.status.setText("摄像头画面已过期，请等待新画面后重试。")
+            return
         if max(timestamps) - min(timestamps) > 0.04:
             self.status.setText("摄像头画面时间差超过 40 ms，请保持标定板静止后重试。")
             return
