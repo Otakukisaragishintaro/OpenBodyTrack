@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openbodytrack"
+version = "0.2.0"
+description = "Open-source multi-camera body tracking and VR skeleton pipeline"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+  "numpy>=1.26,<2",
+  "opencv-contrib-python>=4.9,<5",
+  "mediapipe>=0.10.14,<0.10.22",
+  "PyYAML>=6.0",
+  "PySide6>=6.7,<7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+steamvr = ["openvr>=2.12.1401,<3"]
+
+[project.scripts]
+openbodytrack = "openbodytrack.gui:main"
+openbodytrack-cli = "openbodytrack.app:main"
+openbodytrack-hands = "openbodytrack.hands_app:main"
+openbodytrack-camera-test = "openbodytrack.camera_diagnostics:main"
+openbodytrack-steamvr = "openbodytrack.steamvr_diagnostics:main"
+openbodytrack-fbt = "openbodytrack.fbt_app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

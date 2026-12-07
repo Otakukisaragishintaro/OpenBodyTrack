@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+.idea/
+.vscode/
+dist/
+build/
+*.egg-info/
+assets/models/*
+!assets/models/.gitkeep
+assets/calibration/*
+!assets/calibration/.gitkeep
