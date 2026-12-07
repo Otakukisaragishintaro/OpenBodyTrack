@@ -370,14 +370,33 @@ class CalibrationWizard(QWidget):
 
     def _calibration_finished(self, message: str, payload: dict):
         summary = payload["calibration_summary"]
-        lines = [f"{key}: 内参 RMS {value['intrinsic_rms_px']:.3f}px；"
-                 f"外参 RMS {value['stereo_rms_px']:.3f}px"
-                 for key, value in summary.items()]
-        self.status.setText(message + "。标定文件已保存。")
+        lines = [
+            f"{key}: 内参 {value['intrinsic_images']} 组 / RMS "
+            f"{value['intrinsic_rms_px']:.3f}px；外参 {value['stereo_pairs']} 组 / "
+            f"RMS {value['stereo_rms_px']:.3f}px"
+            for key, value in summary.items()
+        ]
+        high_error = any(
+            value["intrinsic_rms_px"] > 1.5 or value["stereo_rms_px"] > 1.5
+            for value in summary.values()
+        )
+        self.status.setText(
+            "标定已保存，但误差偏高，建议检查样本后重新采集。"
+            if high_error else message + "。标定文件已保存。"
+        )
         self.start_tracking_button.setEnabled(True)
-        self.result.setText("标定质量报告：\n" + "\n".join(lines) +
-                            f"\n文件：{self.output_path}")
-        QMessageBox.information(self, "标定完成", "多摄像头标定已保存。建议进入三维预览验证。")
+        self.result.setText("标定质量报告（1.5 px 为提示阈值，并非绝对标准）：\\n" +
+                            "\\n".join(lines) + f"\\n文件：{self.output_path}")
+        if high_error:
+            QMessageBox.warning(
+                self, "标定完成，但建议检查质量",
+                "标定结果已保存，但至少一台摄像头的重投影误差超过 1.5 px。"
+                "建议检查棋盘格是否平整、图像是否模糊、样本角度是否充分，再决定是否重新标定。",
+            )
+        else:
+            QMessageBox.information(
+                self, "标定完成", "多摄像头标定已保存。建议进入三维预览验证。"
+            )
 
     def _calibration_failed(self, message: str):
         self.status.setText("标定失败：" + message)
