@@ -223,12 +223,12 @@ class MainWindow(QMainWindow):
         header.addWidget(QLabel("程序运行日志（与命令行输出分开记录）"))
         header.addStretch(1)
         self.clear_logs = QPushButton("清空日志显示")
-        self.clear_logs.clicked.connect(self.logs.clear)
         header.addWidget(self.clear_logs)
         layout.addLayout(header)
 
         self.logs = QPlainTextEdit()
         self.logs.setReadOnly(True)
+        self.clear_logs.clicked.connect(self.logs.clear)
         self.logs.setMaximumBlockCount(10000)
         self.logs.setStyleSheet(
             "QPlainTextEdit { background: #101318; color: #d6dce5; "
