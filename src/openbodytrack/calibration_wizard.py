@@ -9,10 +9,15 @@ from time import perf_counter
 import cv2
 import numpy as np
 import yaml
-from PySide6.QtCore import QObject, QProcess, QThread, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QProcess, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -38,7 +43,7 @@ class _CalibrationWorker(QObject):
         try:
             result = self._calibrate()
             self.finished.emit("标定完成", result)
-        except Exception as exc:  # noqa: BLE001 - report worker failures to the GUI
+        except Exception as exc:
             logger.exception("GUI calibration failed")
             self.failed.emit(str(exc))
 
