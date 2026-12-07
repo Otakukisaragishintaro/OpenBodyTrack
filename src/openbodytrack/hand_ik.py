@@ -6,10 +6,11 @@ World landmarks remain model-relative estimates, not calibrated metric measureme
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
+import itertools
 from statistics import median
 from time import perf_counter
-from typing import Iterable
 
 import numpy as np
 
@@ -84,7 +85,7 @@ class HandIKSolver:
             return
         ratios: dict[tuple[int, int], float] = {}
         for chain in FINGER_CHAINS:
-            for parent, child in zip(chain, chain[1:]):
+            for parent, child in itertools.pairwise(chain):
                 length = _distance(world[parent], world[child])
                 if np.isfinite(length) and length > 1e-5:
                     ratios[(parent, child)] = length / palm_width
