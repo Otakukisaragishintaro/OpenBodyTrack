@@ -179,6 +179,7 @@ class MainWindow(QMainWindow):
             "使用 MediaPipe 局部 3D 关键点和掌宽归一化骨长约束。"
             "首次需要约 20 个有效帧校准；关闭后完全绕过 IK。"
         )
+        self.ik_check.toggled.connect(self.toggle_ik)
         self.file_log_check = QCheckBox("保存详细日志到文件")
         self.file_log_check.toggled.connect(self.configure_logs)
         self.debug_check = QCheckBox("启用 DEBUG 调试信息")
@@ -348,6 +349,11 @@ class MainWindow(QMainWindow):
             self.hands = None
             logger.info("手部追踪已关闭")
 
+    def toggle_ik(self, enabled: bool) -> None:
+        if enabled:
+            self.hand_ik.reset()
+        logger.info("手部 IK %s", "已启用并重新校准" if enabled else "已关闭")
+
     def _update_frame(self) -> None:
         if self.capture is None:
             return
@@ -384,7 +390,7 @@ class MainWindow(QMainWindow):
                         ik_elapsed += result.solve_ms
                         if not result.calibrated:
                             calibration_states.append(
-                                f"{label}校准 {result.calibration_samples}/20"
+                                f"{label}校准 {result.calibration_samples}/{self.hand_ik.calibration_frames}"
                             )
                             continue
                         calibration_states.append(f"{label}已校准")
