@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import logging
+import sys
 from pathlib import Path
 
 import cv2
 import numpy as np
 import yaml
-from PySide6.QtCore import QObject, QThread, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QProcess, QThread, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout,
@@ -184,6 +185,10 @@ class CalibrationWizard(QWidget):
         self.sample_root = app_root / "assets" / "calibration" / "gui_samples"
         self.worker_thread: QThread | None = None
         self.worker: _CalibrationWorker | None = None
+        self.tracking_process = QProcess(self)
+        self.tracking_process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.tracking_process.readyReadStandardOutput.connect(self._tracking_output)
+        self.tracking_process.finished.connect(self._tracking_finished)
         self._build_ui()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._update_previews)
@@ -220,10 +225,18 @@ class CalibrationWizard(QWidget):
         self.calculate_button.clicked.connect(self.calculate)
         self.stop_button = QPushButton("停止预览")
         self.stop_button.clicked.connect(self.close_cameras)
+        self.start_tracking_button = QPushButton("启动全身追踪")
+        self.start_tracking_button.setEnabled(self.output_path.is_file())
+        self.start_tracking_button.clicked.connect(self.start_tracking)
+        self.stop_tracking_button = QPushButton("停止全身追踪")
+        self.stop_tracking_button.setEnabled(False)
+        self.stop_tracking_button.clicked.connect(self.stop_tracking)
         controls.addWidget(self.open_button)
         controls.addWidget(self.capture_button)
         controls.addWidget(self.calculate_button)
         controls.addWidget(self.stop_button)
+        controls.addWidget(self.start_tracking_button)
+        controls.addWidget(self.stop_tracking_button)
         layout.addLayout(controls)
 
         self.result = QLabel("建议采集 15–20 组不同位置、距离和倾斜角度的样本；至少 10 组有效同步样本。")
@@ -352,6 +365,7 @@ class CalibrationWizard(QWidget):
                  f"外参 RMS {value['stereo_rms_px']:.3f}px"
                  for key, value in summary.items()]
         self.status.setText(message + "。标定文件已保存。")
+        self.start_tracking_button.setEnabled(True)
         self.result.setText("标定质量报告：\n" + "\n".join(lines) +
                             f"\n文件：{self.output_path}")
         QMessageBox.information(self, "标定完成", "多摄像头标定已保存。建议进入三维预览验证。")
@@ -364,6 +378,46 @@ class CalibrationWizard(QWidget):
     def _cleanup_worker(self):
         self.worker = None
         self.worker_thread = None
+
+    def start_tracking(self):
+        if self.tracking_process.state() != QProcess.ProcessState.NotRunning:
+            return
+        config_path = self.config_path.resolve()
+        calibration_path = self.output_path.resolve()
+        if not config_path.is_file() or not calibration_path.is_file():
+            QMessageBox.warning(self, "缺少配置", "请先选择有效的摄像头配置并完成标定。")
+            return
+        if getattr(sys, "frozen", False):
+            program = sys.executable
+            arguments = ["--fbt", "--config", str(config_path),
+                         "--calibration", str(calibration_path)]
+        else:
+            program = sys.executable
+            arguments = ["-m", "openbodytrack.fbt_app", "--config", str(config_path),
+                         "--calibration", str(calibration_path)]
+        self.tracking_process.setWorkingDirectory(str(self.app_root))
+        self.tracking_process.start(program, arguments)
+        self.start_tracking_button.setEnabled(False)
+        self.stop_tracking_button.setEnabled(True)
+        self.status.setText("正在启动多摄像头全身追踪预览…")
+
+    def _tracking_output(self):
+        output = bytes(self.tracking_process.readAllStandardOutput()).decode("utf-8", errors="replace")
+        if output.strip():
+            self.status.setText(output.strip().splitlines()[-1][-240:])
+
+    def _tracking_finished(self, exit_code: int, _status):
+        self.start_tracking_button.setEnabled(self.output_path.is_file())
+        self.stop_tracking_button.setEnabled(False)
+        self.status.setText(f"全身追踪预览已退出（代码 {exit_code}）")
+
+    def stop_tracking(self):
+        if self.tracking_process.state() != QProcess.ProcessState.NotRunning:
+            self.tracking_process.terminate()
+            if not self.tracking_process.waitForFinished(2000):
+                self.tracking_process.kill()
+        self.start_tracking_button.setEnabled(self.output_path.is_file())
+        self.stop_tracking_button.setEnabled(False)
 
     def close_cameras(self):
         self.timer.stop()
@@ -380,6 +434,7 @@ class CalibrationWizard(QWidget):
 
     def closeEvent(self, event):
         self.close_cameras()
+        self.stop_tracking()
         if self.worker_thread is not None:
             self.worker_thread.quit()
             self.worker_thread.wait(3000)
