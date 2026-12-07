@@ -80,6 +80,9 @@ class HandIKSolver:
             self._profiles.pop(handedness, None)
 
     def _observe_profile(self, key: str, world: list[Vec3]) -> None:
+        # Freeze a profile once calibrated; later occlusions must not corrupt it.
+        if key in self._profiles:
+            return
         palm_width = _distance(world[PALM_SCALE_JOINTS[0]], world[PALM_SCALE_JOINTS[1]])
         if not np.isfinite(palm_width) or palm_width < 1e-5:
             return
