@@ -17,34 +17,41 @@
 
 ## M2 — Stable body motion
 
-- [x] Add backend-independent skeleton definitions and reusable FABRIK chain solver.
-- [x] Add hand IK as an optional post-processing stage; raw MediaPipe landmarks remain available.
-- [x] Calibrate finger-bone ratios against current palm width instead of fixed image pixels.
-- [x] Replace rigid hand-chain solving with bounded, low-gain soft bone-length corrections.
+- [x] Add backend-independent skeleton definitions and reusable FABRIK primitive.
+- [x] Add optional experimental hand pose constraints; retain raw visual landmarks.
 - [ ] Validate soft constraints on Windows with camera-distance changes, finger articulation, and two-hand overlap.
-- [ ] Add confidence-weighted observation fusion and anatomically plausible joint-angle constraints.
+- [ ] Add per-joint confidence, missing-joint states, and confidence-weighted pose reconstruction.
+- [ ] Add articulated hand kinematics and forward-kinematic generation of unobserved joints.
 - [ ] Add hand identity tracking and short-occlusion prediction independently of the IK toggle.
 - [ ] Add confidence-aware One Euro/Kalman filtering.
-- [ ] Extend the generic skeleton model to branched full-body rigs and confidence-weighted multi-camera observations.
+- [ ] Extend the generic skeleton model to branched full-body rigs and multi-camera observation fusion.
 - [ ] Add ground-plane estimation, stance detection, and foot locking.
-- [ ] Test turning, crouching, leg crossing, and brief camera occlusion.
 
-## M3 — Real-time performance
+## M3 — Hardware-independent VR device support
 
-- Timestamp capture, inference, reconstruction, filtering, and output.
-- Use bounded latest-frame queues; never allow stale-frame backlog.
-- Report per-stage/end-to-end latency, FPS, and dropped frames.
-- Benchmark CPU and available acceleration backends at multiple resolutions.
+- [x] Define logical HMD, controller, and body-tracker roles independent of vendor hardware.
+- [x] Add fresh-observation checks and physical-device-first role arbitration.
+- [x] Permit camera estimates to fill missing physical roles as virtual-device pose sources.
+- [ ] Add SteamVR/OpenVR physical-device discovery and pose provider.
+- [ ] Add OpenXR physical-device discovery and pose provider.
+- [ ] Add camera/physical-device coordinate alignment and clock synchronization.
+- [ ] Add virtual-device lifecycle management with duplicate-role protection.
+- [ ] Add controller input synthesis for trigger, grip, buttons, and locomotion.
+- [ ] Add GUI device discovery, manual role assignment, and calibration.
 
-## M4 — VR integration
+## M4 — VRChat integration and performance
 
-- Define a versioned world-space skeleton/tracker packet.
-- Add UDP output and a separately testable SteamVR/OpenVR bridge.
-- Support HMD/controller anchors without substituting them for missing body observations.
-- Expose tracking confidence and stale/lost states.
+- [ ] Add VRChat OSC tracker output with role and coordinate mapping.
+- [ ] Add a separately testable SteamVR virtual HMD/controller/tracker output adapter.
+- [ ] Validate camera-only desktop/virtual-device workflows.
+- [ ] Validate physical HMD only, HMD plus one controller, and HMD plus two controllers.
+- [ ] Timestamp capture, inference, reconstruction, filtering, and output.
+- [ ] Use bounded latest-frame queues; report latency, FPS, and dropped frames.
 
 ## Quality gates
 
 Never label image-normalized or model-relative coordinates as calibrated world-space meters.
 Every stage needs unit tests and a reproducible diagnostic. A camera opening successfully does
-not prove its stream is RGB or suitable for a given landmark model.
+not prove its stream is RGB or suitable for a given landmark model. A pose observation alone
+does not imply controller input. Never register a virtual role while an active physical device
+already owns that role.
