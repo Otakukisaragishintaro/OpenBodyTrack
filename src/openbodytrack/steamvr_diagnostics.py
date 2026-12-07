@@ -1,4 +1,5 @@
 """Command-line diagnostic for SteamVR physical-device discovery."""
+
 from __future__ import annotations
 
 import argparse
