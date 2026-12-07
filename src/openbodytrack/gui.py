@@ -20,9 +20,18 @@ from PySide6.QtWidgets import (
 
 from openbodytrack.capture import BACKENDS, CameraCapture
 from openbodytrack.hands import MediaPipeHandsDetector
+from openbodytrack.hand_ik import HandIKSolver
 from openbodytrack.logging_utils import configure_logging
 
 logger = logging.getLogger("openbodytrack.gui")
+
+HAND_EDGES = (
+    (0, 1), (1, 2), (2, 3), (3, 4),
+    (0, 5), (5, 6), (6, 7), (7, 8),
+    (5, 9), (9, 10), (10, 11), (11, 12),
+    (9, 13), (13, 14), (14, 15), (15, 16),
+    (13, 17), (17, 18), (18, 19), (19, 20), (0, 17),
+)
 
 
 class _QtLogHandler(logging.Handler):
@@ -89,6 +98,7 @@ class MainWindow(QMainWindow):
         self.resize(1280, 860)
         self.capture: CameraCapture | None = None
         self.hands: MediaPipeHandsDetector | None = None
+        self.hand_ik = HandIKSolver(calibration_frames=20)
         self.scanner: CameraScanner | None = None
         self.terminal = QProcess(self)
         self.terminal.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
@@ -153,11 +163,17 @@ class MainWindow(QMainWindow):
         options = QHBoxLayout()
         self.hand_check = QCheckBox("启用手部追踪")
         self.hand_check.toggled.connect(self.toggle_hands)
+        self.ik_check = QCheckBox("启用手部 IK（实验）")
+        self.ik_check.setToolTip(
+            "使用 MediaPipe 局部 3D 关键点和掌宽归一化骨长约束。"
+            "首次需要约 20 个有效帧校准；关闭后完全绕过 IK。"
+        )
         self.file_log_check = QCheckBox("保存详细日志到文件")
         self.file_log_check.toggled.connect(self.configure_logs)
         self.debug_check = QCheckBox("启用 DEBUG 调试信息")
         self.debug_check.toggled.connect(self.configure_logs)
         options.addWidget(self.hand_check)
+        options.addWidget(self.ik_check)
         options.addSpacing(24)
         options.addWidget(self.file_log_check)
         options.addWidget(self.debug_check)
@@ -333,9 +349,49 @@ class MainWindow(QMainWindow):
         hand_text = "手部追踪：关闭"
         if self.hands is not None:
             try:
-                landmarks, _, elapsed = self.hands.process(frame)
+                landmarks, world_landmarks, handedness, elapsed = (
+                    self.hands.process_detailed(frame)
+                )
                 self.hands.draw(frame, landmarks)
-                hand_text = f"检测到 {len(landmarks)} 只手 | 推理耗时 {elapsed:.1f} ms"
+                if self.ik_check.isChecked():
+                    ik_elapsed = 0.0
+                    calibration_states = []
+                    for hand_index, image_hand in enumerate(landmarks):
+                        if hand_index >= len(world_landmarks):
+                            calibration_states.append("缺少3D数据")
+                            continue
+                        label = "Unknown"
+                        if hand_index < len(handedness):
+                            classifications = handedness[hand_index].classification
+                            if classifications:
+                                label = classifications[0].label or "Unknown"
+                        result = self.hand_ik.solve(
+                            image_hand.landmark,
+                            world_landmarks[hand_index].landmark,
+                            handedness=label,
+                        )
+                        ik_elapsed += result.solve_ms
+                        if not result.calibrated:
+                            calibration_states.append(
+                                f"{label}校准 {result.calibration_samples}/20"
+                            )
+                            continue
+                        calibration_states.append(f"{label}已校准")
+                        points = [
+                            (int(x * width), int(y * height))
+                            for x, y in result.image_points
+                        ]
+                        for start, end in HAND_EDGES:
+                            cv2.line(frame, points[start], points[end],
+                                     (0, 220, 255), 2, cv2.LINE_AA)
+                        for point in points:
+                            cv2.circle(frame, point, 3, (0, 220, 255), -1, cv2.LINE_AA)
+                    hand_text = (
+                        f"检测到 {len(landmarks)} 只手 | 推理 {elapsed:.1f} ms "
+                        f"| IK {ik_elapsed:.2f} ms | {' / '.join(calibration_states)}"
+                    )
+                else:
+                    hand_text = f"检测到 {len(landmarks)} 只手 | 推理耗时 {elapsed:.1f} ms"
             except Exception:
                 logger.exception("处理手部追踪画面时发生异常")
                 hand_text = "手部追踪：发生错误（请查看运行日志）"
