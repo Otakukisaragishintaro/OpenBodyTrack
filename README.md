@@ -1,12 +1,12 @@
 # OpenBodyTrack
 
-**Open-source multi-camera body tracking for real-time 3D reconstruction and VR.**
+**面向实时 3D 重建与 VR 的开源多摄像头动捕项目。**
 
-The primary user experience is a Windows desktop GUI. It provides camera scanning, live preview, selectable Windows capture backends, optional MediaPipe hand tracking, and configurable detailed logs. The CLI entry point remains available for development diagnostics only.
+本项目以 Windows 桌面 GUI 为主要使用入口，界面采用中文。用户无需通过命令行完成常规操作。
 
-## Windows desktop app
+## Windows 安装与启动
 
-Use 64-bit Python 3.11:
+建议使用 64 位 Python 3.11：
 
 ```powershell
 py -3.11 -m venv .venv
@@ -16,30 +16,30 @@ pip install -e ".[dev]"
 openbodytrack
 ```
 
-The GUI opens with camera discovery and preview controls. Select a capture backend (Auto, Windows Media Foundation, or DirectShow), click **Scan cameras**, choose a discovered stream, then click **Open preview**. Enable **Hand tracking** to overlay MediaPipe hand landmarks and inference time. Enable **Save detailed logs** to write rotating diagnostic logs to `logs/openbodytrack.log`; **Debug level** increases diagnostic verbosity. Logs are also visible in the GUI.
+启动后提供三个独立页面：
 
-Windows Settings > Privacy & security > Camera must permit desktop-app access. If a camera is not found, switch the backend and scan again. OpenCV camera indices are not stable hardware IDs and cannot reliably identify RGB versus IR sensors.
+- **主界面**：扫描摄像头、选择采集后端、预览画面、启用/关闭手部追踪。
+- **命令行终端**：内嵌系统命令行窗口。Windows 使用 cmd.exe，可直接输入诊断命令并查看标准输出和错误输出。
+- **运行日志**：独立显示程序内部日志，与终端输出分开；可在主界面切换 DEBUG 详细级别和滚动文件日志。
 
-## Windows Hello / IR camera compatibility
+详细日志文件位于 `logs/openbodytrack.log`，开启文件日志后自动生成并滚动保留历史文件。
 
-Hello-compatible devices may expose RGB and IR streams separately, but some drivers do not expose the IR sensor to ordinary desktop capture APIs. The GUI reports streams that OpenCV can open and read; it cannot guarantee that a stream is RGB or IR based on its index. Compare the preview images. MediaPipe Hands is primarily intended for visible-light RGB images, so an IR-only stream may be accessible but unsuitable for reliable hand tracking.
+## 摄像头与 Windows Hello
 
-## Development CLI
+采集后端支持自动选择、Windows Media Foundation 和 DirectShow。如果没有找到摄像头，可以切换后端再次扫描。Windows 设置中的“隐私和安全性 → 摄像头”必须允许桌面应用访问摄像头。
 
-The following entry points remain for automated tests and developer troubleshooting, but are not the normal user workflow:
+Windows Hello 兼容设备可能包含 RGB 和红外传感器，但并非所有设备都会把红外流暴露给普通桌面应用。OpenCV 摄像头编号不是稳定硬件 ID，也不能可靠判断 RGB / IR；请通过预览画面辨别。MediaPipe Hands 主要面向可见光 RGB 图像，红外画面即使能打开，也不保证能稳定识别手部。
 
-- `openbodytrack-cli`: multi-camera 2D pose preview from YAML
-- `openbodytrack-camera-test`: command-line camera diagnostics
-- `openbodytrack-hands`: standalone hand tracking preview
+## 开发者命令行入口
 
-## Intrinsic calibration
+命令行工具保留给自动化和开发调试，日常使用请启动 GUI：
 
-Capture at least 10 clear chessboard images from one camera, with the board at varied positions and angles. The default pattern is 9×6 inner corners. Set the square size to the real physical edge length in a consistent unit:
+- `openbodytrack-cli`：从 YAML 配置启动多摄像头 2D 姿态预览
+- `openbodytrack-camera-test`：命令行摄像头诊断
+- `openbodytrack-hands`：独立手部追踪测试
 
-```powershell
-python tools/calibrate_intrinsics.py --images .\calibration_photos\front --columns 9 --rows 6 --square-size 25 --output assets/calibration/front_intrinsics.yaml
-```
+## 当前研发阶段
 
-This is single-camera intrinsic calibration only. Multi-camera extrinsic calibration, synchronized 3D triangulation, IK, and SteamVR output remain future work.
+已具备桌面 GUI、摄像头采集基础、MediaPipe 手部/人体 2D 适配器和单摄像头棋盘格内参标定工具。多摄像头外参标定、同步 3D 三角化、IK 和 SteamVR 输出仍在后续路线图中。
 
-See [docs/roadmap.md](docs/roadmap.md).
+参阅 [docs/roadmap.md](docs/roadmap.md)。
