@@ -13,6 +13,7 @@ from typing import Mapping, Sequence
 
 import cv2
 import numpy as np
+import yaml
 
 from openbodytrack.skeleton import Pose2D
 
@@ -79,6 +80,36 @@ class CameraModel:
             points, self.camera_matrix, self.distortion_coefficients
         )
         return float(normalized[0, 0, 0]), float(normalized[0, 0, 1])
+
+
+def load_camera_rig(path: str) -> dict[str, CameraModel]:
+    """Load the calibrated rig YAML produced by tools/calibrate_extrinsics.py."""
+    from pathlib import Path
+
+    payload = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    cameras = {}
+    for item in payload.get("cameras", []):
+        camera = CameraModel(
+            camera_id=str(item["id"]),
+            image_width=int(item["image_width"]),
+            image_height=int(item["image_height"]),
+            camera_matrix=np.asarray(item["camera_matrix"], dtype=np.float64),
+            distortion_coefficients=np.asarray(
+                item["distortion_coefficients"], dtype=np.float64
+            ),
+            rotation_world_to_camera=np.asarray(
+                item["rotation_world_to_camera"], dtype=np.float64
+            ),
+            translation_world_to_camera=np.asarray(
+                item["translation_world_to_camera"], dtype=np.float64
+            ),
+        )
+        if camera.camera_id in cameras:
+            raise ValueError(f"Duplicate camera ID in calibration: {camera.camera_id}")
+        cameras[camera.camera_id] = camera
+    if len(cameras) < 2:
+        raise ValueError(f"Calibration file {path} must contain at least two cameras")
+    return cameras
 
 
 @dataclass(frozen=True, slots=True)
