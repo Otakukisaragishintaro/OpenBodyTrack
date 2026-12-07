@@ -17,7 +17,7 @@ pip install -e ".[dev]"
 
 The desktop GUI includes a **摄像头标定** tab. A portable Windows build is produced by the Windows Desktop EXE workflow: download the `OpenBodyTrack-Windows-x64` artifact, extract the folder, and double-click `OpenBodyTrack.exe`. Python is not required on the target computer. The packaged build hides the developer terminal; normal operation is GUI-driven.
 
-The current EXE milestone provides the desktop shell and guided multi-camera calibration. Live 3D body tracking and VRChat output are still separate development milestones; the EXE does not imply those features are complete.
+The current EXE milestone provides the desktop shell, guided multi-camera calibration, and a GUI button to launch the existing 3D reconstruction preview. VRChat OSC and native SteamVR tracker output are still separate development milestones; the EXE does not imply those features are complete.
 
 ## Full-body tracking: first two-camera test
 
@@ -37,17 +37,13 @@ Open the **摄像头标定** tab and select `config/cameras.yaml` (or start from
 
 Move the same rigid board through varied positions, distances, and tilts while keeping its printed face consistently oriented toward all cameras. Click **采集同步样本** only when every camera detects the board. Collect at least 15–20 varied sets; at least 10 valid synchronized pairs are required for each camera pair.
 
-Click **计算并保存标定**. The GUI calculates each camera's intrinsics and the rig extrinsics in a background worker, displays reprojection-error summaries, and saves `assets/calibration/multiview.yaml`. The prior calibration file is replaced only after a new calibration calculation succeeds.
+Click **计算并保存标定**. The GUI calculates each camera's intrinsics and the rig extrinsics in a background worker, displays reprojection-error summaries, and saves `assets/calibration/multiview.yaml`. The prior calibration file is replaced only after a new calibration calculation succeeds. After calibration, click **启动全身追踪** in the same tab to launch the current 2D-to-3D reconstruction preview without entering a terminal command. The preview is currently shown in separate OpenCV windows; an embedded Qt tracking viewport and VRChat output remain future work.
 
 The included chessboard has **9 × 6 inner corners**, with 25 mm squares. Print at 100% scale and verify a square measures 25 mm. Use a rigid flat backing; do not use a curled sheet.
 
 ### 5. Start the 3D full-body preview
 
-```powershell
-openbodytrack-fbt --config config/cameras.yaml --calibration assets/calibration/multiview.yaml
-```
-
-The command opens the per-camera 2D pose previews and a separate front/side projection of the reconstructed 3D skeleton. Press Q or Esc to exit.
+Use the **启动全身追踪** button in the GUI's 摄像头标定 tab. The current preview opens per-camera 2D pose windows and a separate front/side projection of the reconstructed 3D skeleton. Press Q or Esc in a preview window to exit. The source-only CLI remains available for developer diagnostics.
 
 Useful performance setting:
 
