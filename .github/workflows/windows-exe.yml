@@ -22,7 +22,7 @@ jobs:
           pip install -e . pyinstaller
       - name: Build portable GUI application
         run: |
-          pyinstaller --noconfirm --clean --windowed --name OpenBodyTrack --paths src --add-data "config/cameras.example.yaml;config" --collect-all mediapipe --collect-all cv2 --collect-all PySide6 --hidden-import openbodytrack.calibration_wizard run_openbodytrack.py
+          pyinstaller --noconfirm --clean --windowed --name OpenBodyTrack --paths src --add-data "config/cameras.example.yaml;config" --collect-all mediapipe --collect-all cv2 --collect-all PySide6 --hidden-import openbodytrack.calibration_wizard --hidden-import openbodytrack.fbt_app --collect-all protobuf --collect-all absl --collect-all flatbuffers run_openbodytrack.py
       - name: Add quick-start guide
         shell: pwsh
         run: |
