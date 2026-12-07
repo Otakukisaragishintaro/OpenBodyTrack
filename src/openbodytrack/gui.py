@@ -497,6 +497,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         self.stop_camera()
         self.calibration_wizard.close_cameras()
+        self.calibration_wizard.stop_tracking()
         if self.hands is not None:
             self.hands.close()
             self.hands = None
