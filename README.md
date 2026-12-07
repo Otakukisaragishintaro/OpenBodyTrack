@@ -1,8 +1,8 @@
 # OpenBodyTrack
 
-**面向实时 3D 重建与 VR 的开源多摄像头动捕项目。**
+**面向实时 3D 重建、混合 VR 设备和无穿戴 VR 交互的开源多摄像头动捕项目。**
 
-本项目以 Windows 桌面 GUI 为主要使用入口，界面采用中文。用户无需通过命令行完成常规操作。
+本项目以 Windows 桌面 GUI 为主要使用入口，界面采用中文。设计目标是不强制用户购买某一套 VR 硬件：既支持纯摄像头驱动虚拟设备，也支持实体头显、单侧/双侧手柄与摄像头混合追踪。
 
 ## Windows 安装与启动
 
@@ -19,27 +19,34 @@ openbodytrack
 启动后提供三个独立页面：
 
 - **主界面**：扫描摄像头、选择采集后端、预览画面、启用/关闭手部追踪。
-- **命令行终端**：内嵌系统命令行窗口。Windows 使用 cmd.exe，可直接输入诊断命令并查看标准输出和错误输出。
-- **运行日志**：独立显示程序内部日志，与终端输出分开；可在主界面切换 DEBUG 详细级别和滚动文件日志。
+- **命令行终端**：内嵌系统命令行窗口。Windows 使用 cmd.exe，可运行诊断命令并查看输出。
+- **运行日志**：独立显示程序内部日志，与终端输出分开；可切换 DEBUG 详细级别和滚动文件日志。
 
-详细日志文件位于 `logs/openbodytrack.log`，开启文件日志后自动生成并滚动保留历史文件。
+## 硬件兼容目标
 
-## 摄像头与 Windows Hello
+OpenBodyTrack 采用硬件无关的逻辑设备角色，计划支持：
 
-采集后端支持自动选择、Windows Media Foundation 和 DirectShow。如果没有找到摄像头，可以切换后端再次扫描。Windows 设置中的“隐私和安全性 → 摄像头”必须允许桌面应用访问摄像头。
+- 纯摄像头：由摄像头估计头部、双手和身体姿态，再由虚拟设备输出层提供相应 VR 设备姿态。
+- 实体 HMD：实体头显提供头部锚点，摄像头补充身体和手部。
+- 实体 HMD + 单侧手柄：实体设备拥有对应角色，摄像头补充缺失手部和身体追踪。
+- 实体 HMD + 双手柄：实体设备提供头部和手腕锚点，摄像头补充手指、肘部、躯干和腿部。
+- 额外实体 Tracker：实体 Tracker 优先占用对应身体角色，摄像头补齐未覆盖部位。
 
-Windows Hello 兼容设备可能包含 RGB 和红外传感器，但并非所有设备都会把红外流暴露给普通桌面应用。OpenCV 摄像头编号不是稳定硬件 ID，也不能可靠判断 RGB / IR；请通过预览画面辨别。MediaPipe Hands 主要面向可见光 RGB 图像，红外画面即使能打开，也不保证能稳定识别手部。
+这些是项目的兼容目标，不代表当前版本已经具备 SteamVR/OpenXR 虚拟设备驱动。
+
+## 当前实现状态
+
+目前已有桌面 GUI、摄像头采集基础、MediaPipe 手部/人体 2D 适配器、单摄像头棋盘格内参标定，以及实验性的手部骨架约束。硬件无关设备层已提供逻辑角色、观测数据模型、时间戳新鲜度检查和实体设备优先的角色仲裁；实际 SteamVR/OpenXR 设备发现与虚拟设备注册仍未实现。
+
+详细架构见 [docs/device-architecture.md](docs/device-architecture.md)，研发计划见 [docs/roadmap.md](docs/roadmap.md)。
 
 ## 开发者命令行入口
 
-命令行工具保留给自动化和开发调试，日常使用请启动 GUI：
-
-- `openbodytrack-cli`：从 YAML 配置启动多摄像头 2D 姿态预览
-- `openbodytrack-camera-test`：命令行摄像头诊断
+- `openbodytrack`：桌面 GUI
+- `openbodytrack-cli`：多摄像头 2D 姿态预览
+- `openbodytrack-camera-test`：摄像头诊断
 - `openbodytrack-hands`：独立手部追踪测试
 
-## 当前研发阶段
+## 摄像头与 Windows Hello
 
-已具备桌面 GUI、摄像头采集基础、MediaPipe 手部/人体 2D 适配器和单摄像头棋盘格内参标定工具。多摄像头外参标定、同步 3D 三角化、IK 和 SteamVR 输出仍在后续路线图中。
-
-参阅 [docs/roadmap.md](docs/roadmap.md)。
+采集后端支持自动选择、Windows Media Foundation 和 DirectShow。Windows Hello 兼容设备可能包含 RGB 和红外传感器，但并非所有设备都会把红外流暴露给普通桌面应用；MediaPipe Hands 主要面向可见光 RGB 图像，红外画面不保证稳定识别。
