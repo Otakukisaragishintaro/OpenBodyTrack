@@ -22,7 +22,7 @@ openbodytrack
 - **命令行终端**：内嵌系统命令行窗口。Windows 使用 cmd.exe，可运行诊断命令并查看输出。
 - **运行日志**：独立显示程序内部日志，与终端输出分开；可切换 DEBUG 详细级别和滚动文件日志。
 
-## 硬件兼容目标
+## VR 硬件兼容目标
 
 OpenBodyTrack 采用硬件无关的逻辑设备角色，计划支持：
 
@@ -32,11 +32,30 @@ OpenBodyTrack 采用硬件无关的逻辑设备角色，计划支持：
 - 实体 HMD + 双手柄：实体设备提供头部和手腕锚点，摄像头补充手指、肘部、躯干和腿部。
 - 额外实体 Tracker：实体 Tracker 优先占用对应身体角色，摄像头补齐未覆盖部位。
 
-这些是项目的兼容目标，不代表当前版本已经具备 SteamVR/OpenXR 虚拟设备驱动。
+这些是项目的兼容目标；实际虚拟 HMD、虚拟手柄和虚拟 Tracker 注册仍在开发中。
+
+## SteamVR 实体设备测试
+
+SteamVR 支持是可选安装项，不会影响纯摄像头模式。先启动 SteamVR 并确认设备已完成连接，然后在仓库目录的 PowerShell 中运行：
+
+```powershell
+pip install -e ".[dev,steamvr]"
+openbodytrack-steamvr --once
+```
+
+持续刷新设备状态：
+
+```powershell
+openbodytrack-steamvr --interval 0.1 --hide-serial
+```
+
+诊断会列出 HMD、左/右手柄、未分配手柄、Generic Tracker 和定位基站，并报告连接状态、追踪状态、位置、方向和可用的设备信息。当前 Generic Tracker 会先显示为通用 Tracker，不会擅自将它判断为腰部或脚部设备。首次测试建议使用 `--once`；如需分享输出，请加 `--hide-serial` 隐藏设备序列号。
+
+该诊断只读取实体设备，不会创建虚拟设备，也不会改变 SteamVR 设置。没有 SteamVR 时，OpenBodyTrack 的主 GUI 和摄像头功能仍可正常使用。
 
 ## 当前实现状态
 
-目前已有桌面 GUI、摄像头采集基础、MediaPipe 手部/人体 2D 适配器、单摄像头棋盘格内参标定，以及实验性的手部骨架约束。硬件无关设备层已提供逻辑角色、观测数据模型、时间戳新鲜度检查和实体设备优先的角色仲裁；实际 SteamVR/OpenXR 设备发现与虚拟设备注册仍未实现。
+目前已有桌面 GUI、摄像头采集基础、MediaPipe 手部/人体 2D 适配器、单摄像头棋盘格内参标定、实验性的手部骨架约束，以及硬件无关设备仲裁层。新增的 SteamVR provider 可以枚举实体设备并读取姿态；相机/SteamVR 坐标对齐、OpenXR provider、虚拟设备注册和控制器输入合成仍未实现。
 
 详细架构见 [docs/device-architecture.md](docs/device-architecture.md)，研发计划见 [docs/roadmap.md](docs/roadmap.md)。
 
@@ -46,6 +65,7 @@ OpenBodyTrack 采用硬件无关的逻辑设备角色，计划支持：
 - `openbodytrack-cli`：多摄像头 2D 姿态预览
 - `openbodytrack-camera-test`：摄像头诊断
 - `openbodytrack-hands`：独立手部追踪测试
+- `openbodytrack-steamvr`：SteamVR 实体设备发现与姿态诊断
 
 ## 摄像头与 Windows Hello
 
