@@ -80,6 +80,8 @@ class CameraScanner:
 
 
 class MainWindow(QMainWindow):
+    log_line = Signal(str)
+
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("OpenBodyTrack")
@@ -87,7 +89,8 @@ class MainWindow(QMainWindow):
         self.capture: CameraCapture | None = None
         self.hands: MediaPipeHandsDetector | None = None
         self.scanner: CameraScanner | None = None
-        self.log_handler = _QtLogHandler(self._append_log_signal)
+        self.log_handler = _QtLogHandler(self.log_line)
+        self.log_line.connect(self._append_log)
         self.log_handler.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)s [%(name)s] %(message)s",
             datefmt="%H:%M:%S",
@@ -164,7 +167,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.logs)
         self.setCentralWidget(root)
 
-    def _append_log_signal(self, line: str) -> None:
+    def _append_log(self, line: str) -> None:
         self.logs.appendPlainText(line)
 
     def configure_logs(self) -> None:
