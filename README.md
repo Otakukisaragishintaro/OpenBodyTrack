@@ -2,23 +2,11 @@
 
 **Open-source multi-camera body tracking for real-time 3D reconstruction and VR.**
 
-This branch contains the initial Windows-friendly Python MVP foundation. It opens configured cameras, runs MediaPipe Pose per camera, overlays landmarks, and reports per-camera FPS. Multi-view calibration, triangulation, temporal fusion, IK, and VR output are staged next; they are not yet implemented.
+This branch adds configurable diagnostics, camera backend probing, a MediaPipe Hands feasibility app, and the first single-camera chessboard intrinsics calibration tool. Multi-camera extrinsics, 3D triangulation, IK, and VR output are still future work.
 
-## Status
+## Windows setup
 
-- [x] Repository and Python package bootstrap
-- [x] Configurable camera capture (USB index or OpenCV stream URL)
-- [x] Per-camera 2D pose detection and preview
-- [x] FPS and camera error diagnostics
-- [x] Basic automated tests and CI
-- [ ] Camera intrinsics/extrinsics calibration
-- [ ] Confidence-aware multi-view triangulation
-- [ ] Skeleton constraints, filtering, and foot locking
-- [ ] UDP / SteamVR tracker bridge
-
-## Windows quick start
-
-Use 64-bit Python 3.11 for the initial dependency set.
+Use 64-bit Python 3.11.
 
 ```powershell
 py -3.11 -m venv .venv
@@ -26,60 +14,64 @@ py -3.11 -m venv .venv
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
 Copy-Item config\cameras.example.yaml config\cameras.yaml
-openbodytrack --config config/cameras.yaml
 ```
 
-Press **Q** or **Esc** in the preview window to quit.
+## Camera compatibility testing
 
-## Camera configuration
+Scan camera indices with the default OpenCV backend:
 
-Edit `config/cameras.yaml`. A numeric source selects a local camera index; a quoted URL selects an OpenCV-compatible network stream.
-
-```yaml
-cameras:
-  - id: front
-    source: 0
-    width: 1280
-    height: 720
-    fps: 30
-  # - id: side
-  #   source: 1
-  #   width: 1280
-  #   height: 720
-  #   fps: 30
+```powershell
+openbodytrack-camera-test --max-index 10 --backend any --log-file
 ```
 
-Start with one camera to verify drivers and framing, then enable the second. Cameras need overlapping views and calibration before 3D reconstruction is possible.
+If a device is missing, repeat with Windows Media Foundation and DirectShow:
 
-## Current MVP behavior
-
-- MediaPipe Pose landmarks in normalized image coordinates.
-- Independent pose overlay for each camera.
-- Per-camera processing FPS and camera read error reporting.
-- Separate capture thread per camera with a latest-frame slot to avoid stale-frame backlogs.
-
-This is a 2D diagnostic preview, not a calibrated 3D tracker. Do not use these landmarks as VR tracker poses yet.
-
-## Layout
-
-```text
-src/openbodytrack/
-  app.py             CLI and preview loop
-  capture.py         threaded OpenCV camera input
-  pose.py            MediaPipe Pose adapter
-  skeleton.py        landmark data model
-  diagnostics.py     FPS measurement
-config/
-tests/
-docs/
+```powershell
+openbodytrack-camera-test --max-index 10 --backend msmf --log-file
+openbodytrack-camera-test --max-index 10 --backend dshow --log-file
 ```
 
-## Design principles
+The diagnostic reports whether a device opens, which backend actually opened it, frame dimensions, and basic luminance statistics. OpenCV indices are not stable hardware IDs and do not reliably label RGB versus infrared sensors. Windows Settings > Privacy & security > Camera must permit desktop-app access. Some Windows Hello devices expose separate RGB and IR streams, and some drivers restrict simultaneous access.
 
-1. Keep capture, inference, reconstruction, filtering, IK, and VR transport modular.
-2. Carry confidence and timestamps with every landmark.
-3. Never label image-normalized or model-relative coordinates as calibrated world-space coordinates.
-4. Measure latency and queue age; discard stale frames instead of accumulating backlog.
-5. Track third-party model and dependency licenses explicitly.
+## Hand-tracking feasibility test
 
-See [docs/roadmap.md](docs/roadmap.md) for milestones and acceptance criteria.
+Select the camera index reported by the scan:
+
+```powershell
+openbodytrack-hands --source 0 --backend msmf --log-file --log-level DEBUG
+```
+
+Try `--backend dshow` if Media Foundation fails. The preview shows detected hand landmarks and inference time. Press Q or Esc to quit. The log file is `logs/openbodytrack.log`.
+
+**Windows Hello note:** Hello-compatible cameras commonly include an IR sensor, but the presence of an IR sensor does not guarantee that it is exposed as a normal OpenCV camera. MediaPipe Hands is primarily intended for ordinary visible-light images. If the selected stream is monochrome IR, the test may open successfully yet fail to detect hands. That is a useful compatibility result, not a successful tracking result. Prefer the RGB stream for the initial hand test.
+
+## Full-body 2D preview
+
+```powershell
+openbodytrack --config config/cameras.yaml --log-file --log-level DEBUG
+```
+
+Use numeric camera indices or quoted OpenCV-compatible stream URLs. Per-camera `backend` may be `any`, `msmf`, or `dshow`.
+
+## Optional detailed logging
+
+Logging is enabled at INFO on the console by default. Add `--log-file` to enable a rotating DEBUG log at `logs/openbodytrack.log` (5 MB per file, five backups). Use `--log-level DEBUG` for detailed console diagnostics. Without `--log-file`, no log file is created.
+
+## Intrinsic calibration
+
+Capture at least 10 clear chessboard images from one camera, with the board at varied positions and angles. The default pattern is 9×6 inner corners. Set the square size to the real physical edge length in a consistent unit:
+
+```powershell
+python tools/calibrate_intrinsics.py --images .\calibration_photos\front --columns 9 --rows 6 --square-size 25 --output assets/calibration/front_intrinsics.yaml
+```
+
+The output contains image dimensions, camera matrix, distortion coefficients, accepted image count, and RMS reprojection error. The square size is assumed to be in millimeters in this example. Use the same image resolution during subsequent tracking or recalibrate.
+
+## Current limitations
+
+- Intrinsic calibration is implemented for one camera at a time.
+- Multi-camera extrinsic calibration and synchronized 3D triangulation are not implemented yet.
+- 2D model landmarks are not world-space coordinates.
+- No SteamVR tracker output exists yet.
+
+See [docs/roadmap.md](docs/roadmap.md).
