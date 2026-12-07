@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -194,6 +195,9 @@ class CalibrationWizard(QWidget):
         self.preview_executor: ThreadPoolExecutor | None = None
         self.camera_items: list[dict] = []
         self.samples: dict[str, list[Path]] = {}
+        self.auto_capture_enabled = False
+        self._last_auto_capture_at = 0.0
+        self._last_sample_signature: np.ndarray | None = None
         self.sample_root = app_root / "assets" / "calibration" / "gui_samples"
         self.worker_thread: QThread | None = None
         self.worker: _CalibrationWorker | None = None
@@ -232,6 +236,14 @@ class CalibrationWizard(QWidget):
         self.capture_button = QPushButton("采集同步样本")
         self.capture_button.setEnabled(False)
         self.capture_button.clicked.connect(self.capture_sample)
+        self.auto_capture_button = QPushButton("开始自动采集")
+        self.auto_capture_button.setEnabled(False)
+        self.auto_capture_button.clicked.connect(self.toggle_auto_capture)
+        self.auto_target = QSpinBox()
+        self.auto_target.setRange(10, 100)
+        self.auto_target.setValue(20)
+        self.auto_target.setSuffix(" 组目标")
+        self.sample_count_label = QLabel("已采集 0 组")
         self.calculate_button = QPushButton("计算并保存标定")
         self.calculate_button.setEnabled(False)
         self.calculate_button.clicked.connect(self.calculate)
@@ -245,6 +257,9 @@ class CalibrationWizard(QWidget):
         self.stop_tracking_button.clicked.connect(self.stop_tracking)
         controls.addWidget(self.open_button)
         controls.addWidget(self.capture_button)
+        controls.addWidget(self.auto_capture_button)
+        controls.addWidget(self.auto_target)
+        controls.addWidget(self.sample_count_label)
         controls.addWidget(self.calculate_button)
         controls.addWidget(self.stop_button)
         controls.addWidget(self.start_tracking_button)
@@ -271,6 +286,9 @@ class CalibrationWizard(QWidget):
             if len(self.camera_items) < 2:
                 raise ValueError("配置文件至少需要两台摄像头")
             self.samples = {str(item["id"]): [] for item in self.camera_items}
+            self._last_sample_signature = None
+            self._last_auto_capture_at = 0.0
+            self.sample_count_label.setText("已采集 0 组")
             self.preview_executor = ThreadPoolExecutor(
                 max_workers=min(len(self.camera_items), 4),
                 thread_name_prefix="calibration-preview",
@@ -293,6 +311,7 @@ class CalibrationWizard(QWidget):
                 item["_preview_label"] = label
             self.timer.start(33)
             self.capture_button.setEnabled(True)
+            self.auto_capture_button.setEnabled(True)
             self.status.setText("步骤 2：移动标定板，确保每台摄像头都能清楚看到完整棋盘格。")
         except Exception as exc:  # noqa: BLE001 - surface camera/config failures in the GUI
             self.close_cameras()
@@ -386,22 +405,94 @@ class CalibrationWizard(QWidget):
                 item["_detect_future"] = self.preview_executor.submit(
                     self._detect_preview_board, detection_frame
                 )
+        self._auto_capture_tick(now)
 
-    def capture_sample(self):
+    def _sample_readiness(self):
         if not self.camera_items:
-            return
+            return False, "请先打开摄像头预览。"
         missing = [str(i["id"]) for i in self.camera_items
-                   if not i.get("_board_found") or "_last_timestamp" not in i]
+                   if not i.get("_board_found") or "_last_timestamp" not in i
+                   or i.get("_last_frame") is None]
         if missing:
-            self.status.setText("暂不能采集：以下画面未识别完整棋盘格：" + "、".join(missing))
-            return
+            return False, "等待所有摄像头识别完整棋盘格：" + "、".join(missing)
         timestamps = [float(i["_last_timestamp"]) for i in self.camera_items]
         if perf_counter() - min(timestamps) > 0.5:
-            self.status.setText("摄像头画面已过期，请等待新画面后重试。")
-            return
+            return False, "摄像头画面已过期，正在等待新画面。"
         if max(timestamps) - min(timestamps) > 0.04:
-            self.status.setText("摄像头画面时间差超过 40 ms，请保持标定板静止后重试。")
+            return False, "摄像头画面时间差超过 40 ms，正在等待同步画面。"
+        return True, "同步画面合格。"
+
+    def _current_pose_signature(self):
+        values = []
+        for item in self.camera_items:
+            corners = item.get("_detected_corners")
+            frame = item.get("_last_frame")
+            if corners is None or frame is None:
+                return None
+            height, width = frame.shape[:2]
+            normalized = np.asarray(corners, dtype=np.float32).reshape(-1, 2).copy()
+            normalized[:, 0] /= max(width, 1)
+            normalized[:, 1] /= max(height, 1)
+            values.append(normalized.reshape(-1))
+        return np.concatenate(values) if values else None
+
+    def _auto_capture_tick(self, now: float):
+        if not self.auto_capture_enabled:
             return
+        count = len(next(iter(self.samples.values()), []))
+        target = self.auto_target.value()
+        if count >= target:
+            self._set_auto_capture(False)
+            self.status.setText(f"自动采集完成：已采集 {count}/{target} 组。可以计算并保存标定。")
+            return
+        ready, reason = self._sample_readiness()
+        if not ready:
+            self.status.setText(f"自动采集中（{count}/{target}）：{reason}")
+            return
+        if now - self._last_auto_capture_at < 1.0:
+            return
+        signature = self._current_pose_signature()
+        if signature is None:
+            return
+        if self._last_sample_signature is not None:
+            if signature.shape != self._last_sample_signature.shape:
+                self._last_sample_signature = None
+            else:
+                movement = float(np.sqrt(np.mean((signature - self._last_sample_signature) ** 2)))
+                if movement < 0.012:
+                    self.status.setText(
+                        f"自动采集中（{count}/{target}）：姿态变化较小，请移动或倾斜标定板。"
+                    )
+                    return
+        self.capture_sample(automatic=True)
+
+    def toggle_auto_capture(self):
+        if self.auto_capture_enabled:
+            self._set_auto_capture(False)
+            self.status.setText("已暂停自动采集；可以继续手动采集。")
+            return
+        if not self.camera_items:
+            self.status.setText("请先打开摄像头预览，再开始自动采集。")
+            return
+        count = len(next(iter(self.samples.values()), []))
+        if count >= self.auto_target.value():
+            self.status.setText("当前样本数已达到目标；请提高目标组数或重新打开预览。")
+            return
+        self._set_auto_capture(True)
+        self.status.setText("自动采集已启动：请缓慢改变标定板的位置、距离和倾斜角度。")
+
+    def _set_auto_capture(self, enabled: bool):
+        self.auto_capture_enabled = enabled
+        self.auto_capture_button.setText("停止自动采集" if enabled else "开始自动采集")
+        self.auto_target.setEnabled(not enabled)
+
+    def capture_sample(self, automatic: bool = False):
+        ready, reason = self._sample_readiness()
+        if not ready:
+            if not automatic:
+                self.status.setText("暂不能采集：" + reason)
+            return False
+        signature = self._current_pose_signature()
         sample_id = len(next(iter(self.samples.values())))
         stem = f"sample_{sample_id:04d}.png"
         saved_paths = {}
@@ -417,10 +508,20 @@ class CalibrationWizard(QWidget):
         for camera_id, path in saved_paths.items():
             self.samples[camera_id].append(path)
         count = sample_id + 1
+        self._last_sample_signature = signature
+        self.sample_count_label.setText(f"已采集 {count} 组")
         self.calculate_button.setEnabled(count >= 10)
-        self.status.setText(
-            f"已采集 {count} 组同步样本。请继续改变标定板在画面中的位置、距离和倾斜角度。"
-        )
+        if automatic:
+            self._last_auto_capture_at = perf_counter()
+            self.status.setText(
+                f"自动采集成功：{count}/{self.auto_target.value()} 组。请继续缓慢改变标定板姿态。"
+            )
+        else:
+            self._last_auto_capture_at = perf_counter()
+            self.status.setText(
+                f"已采集 {count} 组同步样本。请继续改变标定板在画面中的位置、距离和倾斜角度。"
+            )
+        return True
 
     def calculate(self):
         if self.worker_thread is not None:
@@ -521,6 +622,8 @@ class CalibrationWizard(QWidget):
 
     def close_cameras(self):
         self.timer.stop()
+        self._set_auto_capture(False)
+        self.auto_capture_button.setEnabled(False)
         if self.preview_executor is not None:
             self.preview_executor.shutdown(wait=False, cancel_futures=True)
             self.preview_executor = None
