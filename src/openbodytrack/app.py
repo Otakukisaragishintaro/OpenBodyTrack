@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import yaml
 
-from openbodytrack.capture import BACKENDS, CameraCapture
+from openbodytrack.capture import CameraCapture
 from openbodytrack.diagnostics import FpsMeter
 from openbodytrack.logging_utils import configure_logging
 from openbodytrack.pose import MediaPipePoseDetector
