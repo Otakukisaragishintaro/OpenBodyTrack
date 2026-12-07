@@ -26,6 +26,7 @@ openbodytrack-cli = "openbodytrack.app:main"
 openbodytrack-hands = "openbodytrack.hands_app:main"
 openbodytrack-camera-test = "openbodytrack.camera_diagnostics:main"
 openbodytrack-steamvr = "openbodytrack.steamvr_diagnostics:main"
+openbodytrack-fbt = "openbodytrack.fbt_app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
